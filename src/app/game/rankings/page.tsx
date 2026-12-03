@@ -145,7 +145,7 @@ export default function RankingsPage() {
       { data: buildings }, { data: catalog }, { data: equipmentCatalog }, { data: regions },
       { data: articles }, { data: taxes }
     ] = await Promise.all([
-      supabase.from('countries').select('id, name, flag_emoji, slug'),
+      supabase.from('countries').select('id, name, flag_emoji, slug, total_regions'),
       supabase.from('economy').select('*'),
       supabase.from('military').select('*'),
       supabase.from('buildings').select('country_id, building_type, quantity'),
@@ -232,7 +232,7 @@ export default function RankingsPage() {
         ...c, ...eco, ...mil, ...tax,
         population: total_pop, // ✅ Injetando soma da população
         pollution: total_pol,  // ✅ Injetando soma da poluição
-        total_articles, total_likes, total_buildings, total_regions: cRegions.length, gross_profit,
+        total_articles, total_likes, total_buildings, total_regions: Number(c.total_regions || 0), gross_profit,
         infra_maintenance, military_maintenance
       }
 

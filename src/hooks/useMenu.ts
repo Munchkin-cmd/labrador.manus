@@ -40,7 +40,8 @@ export function useEconomy() {
       const [e, m, b, t, ec] = await Promise.all([
         supabase.from('economy').select('*').eq('country_id', country.id).maybeSingle(),
         supabase.from('military').select('*').eq('country_id', country.id).maybeSingle(),
-        supabase.from('buildings').select('*, building_catalog(maint_money, produces)').eq('country_id', country.id),
+        // ✅ Buscando produces_qty do catálogo
+        supabase.from('buildings').select('*, building_catalog(maint_money, produces, produces_qty)').eq('country_id', country.id).eq('is_built', true),
         supabase.from('taxes').select('*').eq('country_id', country.id).maybeSingle(),
         supabase.from('equipment_catalog').select('type, maint_money')
       ])
@@ -78,13 +79,12 @@ export function useEconomy() {
 
   if (taxes) {
     const taxSum = (taxes.income_tax || 0) + (taxes.property_tax || 0) + (taxes.manufacturing_tax || 0)
-    // ✅ CORREÇÃO: Multiplicador de 10 Milhões (igual ao SQL e ao Orçamento)
     totalIncome = taxSum * 10_000_000
   }
 
-  // ✅ APLICA INFLAMAÇÃO NA MANUTENÇÃO
+  // ✅ CORREÇÃO: Inflação dividida por 100 (ex: 5% -> 1.05)
   const inflation = Number(economy?.inflation || 0)
-  const inflationMultiplier = 1 + (inflation / 10)
+  const inflationMultiplier = 1 + (inflation / 100)
 
   if (buildings && buildings.length > 0) {
     buildings.forEach(b => {
@@ -92,19 +92,24 @@ export function useEconomy() {
       if (!cat) return
       const qty = b.quantity || 1
       totalExpenses += (Number(cat.maint_money) || 0) * qty * inflationMultiplier
+      
+      // ✅ CORREÇÃO: Usa produces_qty do banco em vez de 300 hardcoded
       if (cat.produces) {
-        resourceProduction[cat.produces] = (resourceProduction[cat.produces] || 0) + (300 * qty)
+        const pQty = Number(cat.produces_qty || 0)
+        resourceProduction[cat.produces] = (resourceProduction[cat.produces] || 0) + (pQty * qty)
       }
     })
   }
 
-  // ✅ NOVO: Custo Militar
+  // ✅ CORREÇÃO: Custo Militar com inflação
   if (military && equipmentCatalog.length > 0) {
     Object.keys(military).forEach(key => {
       if (['id', 'country_id', 'created_at', 'updated_at'].includes(key)) return
       const qty = Number(military[key] || 0)
       const cat = equipmentCatalog.find(e => e.type === key)
-      if (cat) totalExpenses += qty * Number(cat.maint_money || 0)
+      if (cat) {
+        totalExpenses += qty * Number(cat.maint_money || 0) * inflationMultiplier
+      }
     })
   }
 
@@ -317,13 +322,18 @@ export function useMarket() {
     return data
   }
 
+  // ✅ CORREÇÃO: Chamando a RPC para receber o estorno do recurso/dinheiro
   async function cancelOrder(orderId: string) {
     if (!country?.id) return { success: false, error: 'País não encontrado' }
     try {
-      const { error } = await supabase.from('market').update({ status: 'closed' }).eq('id', orderId).eq('country_id', country.id)
+      const { data, error } = await supabase.rpc('cancel_market_order', {
+        p_country_id: country.id,
+        p_order_id: orderId
+      })
+      
       if (error) throw error
       await fetchAll()
-      return { success: true, message: 'Oferta cancelada' }
+      return data as { success: boolean; message?: string; error?: string }
     } catch (err: any) {
       return { success: false, error: err.message }
     }
@@ -350,13 +360,18 @@ export function useConfiguracoes() {
     setLoading(true)
 
     try {
-      const [c, u] = await Promise.all([
+      // ✅ CORREÇÃO: Buscando tudo direto da tabela countries
+      const [c] = await Promise.all([
         supabase.from('countries').select('*').eq('id', country.id).maybeSingle(),
-        supabase.from('users').select('flag_url, leader_url, banner_urls').eq('country_id', country.id).maybeSingle(),
       ])
 
       setData(c.data)
-      setProfile(u.data)
+      // O profile agora vem dos mesmos dados do país
+      setProfile({
+        flag_url: c.data?.flag_url,
+        leader_url: c.data?.leader_url,
+        banner_urls: c.data?.banner_urls
+      })
       lastLoadedIdRef.current = country.id
     } catch (err) {
       console.error('Erro ao buscar configurações:', err)
@@ -379,21 +394,19 @@ export function useConfiguracoes() {
     return { success: !error }
   }
 
+  // ✅ CORREÇÃO: Agora salva na tabela countries
   async function saveProfile(fields: any) {
     setSaving(true)
-    const { error } = await supabase.from('users').update(fields).eq('country_id', country!.id)
+    const { error } = await supabase.from('countries').update(fields).eq('id', country!.id)
     if (!error) setProfile((prev: any) => ({ ...prev, ...fields }))
     setSaving(false)
     return { success: !error }
   }
 
+  // ✅ CORREÇÃO: RPC não recebe parâmetros
   async function abandonCountry(): Promise<{ success: boolean; error?: string; message?: string }> {
-    if (!country?.id) return { success: false, error: 'País não encontrado' }
-
     try {
-      const { data, error } = await supabase.rpc('abandon_country', {
-        p_country_id: country.id
-      })
+      const { data, error } = await supabase.rpc('abandon_country')
 
       if (error) throw error
       return data as { success: boolean; error?: string; message?: string }
@@ -445,7 +458,6 @@ export function useTaxes() {
 
     const limitTax = (val: any) => Math.min(60, Math.max(1, Number(val) || 1))
 
-    // ✅ INCLUINDO O COUNTRY_ID (necessário para o upsert)
     const updateData = {
       country_id: country.id,
       income_tax: limitTax(updated.income_tax),
@@ -453,7 +465,6 @@ export function useTaxes() {
       manufacturing_tax: limitTax(updated.manufacturing_tax),
     }
 
-    // ✅ USANDO UPSERT (Cria se não existir, atualiza se existir)
     const { error: taxError } = await supabase
       .from('taxes')
       .upsert(updateData, { onConflict: 'country_id' })
@@ -464,13 +475,10 @@ export function useTaxes() {
       return { success: false, error: taxError.message }
     }
 
-    // ✅ CORRIGIDO: Todo o bloco de cálculo de trust e intl_approval foi removido, 
-    // pois essas colunas não existem mais na tabela 'countries'.
-
     setTaxes((prev: any) => ({ ...prev, ...updateData }))
     setSaving(false)
     return { success: true }
   }
 
   return { taxes, loading, saving, saveTaxes }
-}
+} 

@@ -5,7 +5,7 @@ interface CountrySummary {
   id: number
   name: string
   flag_emoji: string
-  flag_url?: string | null // ✅ Adicionado para suportar bandeira personalizada
+  flag_url?: string | null 
 }
 
 interface AuthState {
@@ -49,52 +49,35 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return
     }
 
-    console.log('🔍 fetchUserCountry: buscando país para user.id:', user.id)
-
     try {
-      // 1. Busca o country_id e a flag_url na tabela users
+      // 1. Busca APENAS o country_id na tabela users
       const { data: userData, error: userError } = await supabase
         .from('users')
-        .select('country_id, flag_url')
+        .select('country_id') // ✅ MUDANÇA: flag_url removida daqui
         .eq('user_id', user.id)
         .maybeSingle()
 
-      if (userError) {
-        console.error('❌ Erro ao buscar dados do usuário:', userError)
+      if (userError || !userData?.country_id) {
         set({ country: null, loading: false })
         return
       }
 
-      if (!userData?.country_id) {
-        console.warn('⚠️ Usuário sem país associado.')
-        set({ country: null, loading: false })
-        return
-      }
-
-      // 2. Busca os dados básicos do país
+      // 2. Busca os dados do país INCLUINDO a flag_url
       const { data: countryData, error: countryError } = await supabase
         .from('countries')
-        .select('id, name, flag_emoji')
+        // ✅ MUDANÇA: flag_url incluída na busca
+        .select('id, name, flag_emoji, flag_url') 
         .eq('id', userData.country_id)
         .maybeSingle()
 
-      if (countryError) {
-        console.error('❌ Erro ao buscar país:', countryError)
+      if (countryError || !countryData) {
         set({ country: null, loading: false })
         return
       }
 
-      if (countryData) {
-        console.log('✅ País encontrado:', countryData)
-        // Junta os dados do país com a flag_url que estava na tabela users
-        get().setCountry({
-          ...countryData,
-          flag_url: userData.flag_url
-        })
-      } else {
-        console.warn('⚠️ País não encontrado para country_id:', userData.country_id)
-        set({ country: null })
-      }
+      // 3. Salva no estado (não precisa mais mesclar objetos)
+      get().setCountry(countryData)
+      
     } catch (err) {
       console.error('❌ Erro inesperado:', err)
       set({ country: null })

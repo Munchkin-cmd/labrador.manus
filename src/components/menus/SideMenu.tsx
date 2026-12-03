@@ -5,9 +5,9 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/authStore'
 import { 
-  Map, Package, Banknote, FileText, Bell, Store, Settings, LogOut, X, Trophy,
+  Map, Package, Banknote, Bell, Store, Settings, LogOut, X, Trophy,
   Home, Globe, Landmark, Swords, Newspaper, Coins, ChevronDown, ChevronRight,
-  User, Users, MapPin, Shield, Crosshair, Briefcase
+  User, Users, MapPin, Shield, Crosshair, Briefcase, Scale, FlaskConical
 } from 'lucide-react'
 
 // Estrutura do Menu
@@ -51,9 +51,12 @@ const MENU_GROUPS: MenuGroup[] = [
     items: [
       { label: 'PERFIL', href: '/game/state', icon: User },
       { label: 'PARLAMENTO', href: '/game/parlamento', icon: Users },
+      // ✅ NOVOS ITENS ADICIONADOS AQUI
+      { label: 'POLÍTICAS', href: '/game/politicas', icon: Scale },
+      { label: 'PROJETOS', href: '/game/projects', icon: FlaskConical },
       { label: 'REGIÕES', href: '/game/regioes', icon: MapPin },
       { label: 'CONFIGURAÇÕES', href: '/game/configuracoes', icon: Settings },
-      { label: 'PASSAPORTE', href: '/game/passaporte', icon: FileText },
+      // ❌ PASSAPORTE REMOVIDO
     ]
   },
   {
@@ -70,7 +73,8 @@ const MENU_GROUPS: MenuGroup[] = [
     title: 'Global Feed',
     icon: Newspaper,
     items: [
-      { label: 'ARTIGOS', href: '/game/feed', icon: Newspaper },
+      // ✅ ARTIGOS ALTERADO PARA NEWS
+      { label: 'NEWS', href: '/game/feed', icon: Newspaper },
     ]
   },
   {
@@ -80,7 +84,6 @@ const MENU_GROUPS: MenuGroup[] = [
     items: [
       { label: 'ORÇAMENTO', href: '/game/orcamento', icon: Banknote },
       { label: 'ARMAZÉM', href: '/game/armazem', icon: Package },
-      // ✅ NOVO ITEM ADICIONADO AQUI
       { label: 'PRODUÇÃO', href: '/game/eco', icon: Briefcase }, 
     ]
   },

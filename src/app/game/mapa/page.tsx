@@ -1,15 +1,16 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { ArrowLeft, Filter, ChevronDown, ChevronUp, Check } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
+import { ISO3_TO_ISO2 } from '@/lib/iso3ToIso2'
 
 const DynamicMap = dynamic(
   () => import('@/components/DynamicMap'),
-  { ssr: false, loading: () => <div className="flex items-center justify-center h-full text-white/50 text-xs font-mono uppercase tracking-widest">Carregando mapa dinâmico...</div> }
+  { ssr: false, loading: () => <div className="flex items-center justify-center h-full text-white/50 text-xs font-mono uppercase tracking-widest">Carregando mapa regional...</div> }
 )
 
 interface CountryInfo {
@@ -19,8 +20,19 @@ interface CountryInfo {
   flag_emoji: string
   capital: string
   terrain: string
+  color: string | null
   is_active: boolean
   users?: { flag_url: string | null, last_login?: string } | { flag_url: string | null, last_login?: string }[] | null
+}
+
+interface RegionMapInfo {
+  id: string
+  map_key: string | null
+}
+
+interface TerritoryMapInfo {
+  map_key: string | null
+  owner_country_id: number | null
 }
 
 // ✅ Dados de Diplomacia
@@ -50,10 +62,15 @@ export default function MapaTestPage() {
   const { user, country: myCountry } = useAuthStore() 
   
   const [countries, setCountries] = useState<CountryInfo[]>([])
+  const [regionMapInfo, setRegionMapInfo] = useState<RegionMapInfo[]>([])
+  const [territoryMapInfo, setTerritoryMapInfo] = useState<TerritoryMapInfo[]>([])
   const [diplomacyMap, setDiplomacyMap] = useState<Record<number, DiplomacyInfo>>({})
   
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<CountryInfo | null>(null)
+  const [selectedRegion, setSelectedRegion] = useState('Selecione uma região')
+  const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null)
+  const [selectedRegionImage, setSelectedRegionImage] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
@@ -75,10 +92,22 @@ export default function MapaTestPage() {
 
       // 1. Busca Países (Trazendo o last_login dos jogadores)
       const { data: cData } = await supabase.from('countries')
-        .select('id, name, slug, flag_emoji, capital, terrain, is_active, users(flag_url, last_login)')
+        .select('id, name, slug, flag_emoji, color, capital, terrain, is_active, users(flag_url, last_login)')
         .order('name')
       
       setCountries((cData as any) ?? [])
+
+      const { data: rData } = await supabase
+        .from('regions')
+        .select('id, map_key')
+        .not('map_key', 'is', null)
+      setRegionMapInfo((rData as RegionMapInfo[]) ?? [])
+
+      const { data: tData } = await supabase
+        .from('map_territories')
+        .select('map_key, owner_country_id')
+        .not('map_key', 'is', null)
+      setTerritoryMapInfo((tData as TerritoryMapInfo[]) ?? [])
 
       // 2. Busca Diplomacia (Se o jogador tiver um país)
       if (myCountry?.id) {
@@ -166,11 +195,77 @@ export default function MapaTestPage() {
     return true
   })
 
+  const countryVisuals = useMemo(() => {
+    const iso3ByIso2 = Object.fromEntries(
+      Object.entries(ISO3_TO_ISO2).map(([iso3, iso2]) => [iso2, iso3]),
+    )
+
+    return Object.fromEntries(
+      countries.flatMap((country) => {
+        const iso2 = country.slug?.split('-').pop()?.toUpperCase()
+        const normalizedName = country.name.trim().toLowerCase()
+        const iso3 = normalizedName === 'kosovo'
+          ? 'XKX'
+          : iso2
+            ? iso3ByIso2[iso2]
+            : undefined
+        return iso3 ? [[iso3, { name: country.name, color: country.color }]] : []
+      }),
+    )
+  }, [countries])
+
+  // Só ativamos o filtro visual do mapa quando o usuário realmente filtrou ou pesquisou.
+  // Sem isso, filtered contém todos os países e a Antarctica fica com a opacidade de filtro.
+  const isMapFilterActive = Boolean(
+    search.trim() ||
+    filterTerrain.length > 0 ||
+    filterStatus.length > 0 ||
+    filterRelation.length > 0 ||
+    filterIntl.length > 0
+  )
+
   const handleGlobeClick = (nomePais: string) => {
     const pais = countries.find(c => c.name === nomePais);
     if (pais) setSelected(prev => prev?.id === pais.id ? null : pais);
     setIsMenuOpen(false)
   }
+
+  const handleRegionClick = (regionName: string, countryName: string, regionImageUrl?: string | null, regionId?: string | null) => {
+    const pais = countries.find(c => c.name === countryName)
+    if (pais) setSelected(pais)
+    setSelectedRegion(regionName)
+    setSelectedRegionImage(regionImageUrl || null)
+    setSelectedRegionId(regionId || null)
+  }
+
+  const selectedUser = selected
+    ? (Array.isArray(selected.users) ? selected.users[0] : selected.users)
+    : null
+  const selectedName = selected?.name || 'Nenhum país selecionado'
+
+  const regionIdsByMapKey = useMemo(
+    () => Object.fromEntries(
+      regionMapInfo
+        .filter((region) => region.map_key)
+        .map((region) => [region.map_key as string, region.id]),
+    ),
+    [regionMapInfo],
+  )
+
+  const territoryVisualsByMapKey = useMemo(
+    () => Object.fromEntries(
+      territoryMapInfo
+        .filter((territory) => territory.map_key && territory.owner_country_id != null)
+        .map((territory) => {
+          const country = countries.find((item) => item.id === territory.owner_country_id)
+          return country
+            ? [territory.map_key as string, { name: country.name, color: country.color }]
+            : null
+        })
+        .filter((entry): entry is [string, { name: string; color: string | null }] => Boolean(entry)),
+    ),
+    [countries, territoryMapInfo],
+  )
 
   const toggleFilter = (setter: React.Dispatch<React.SetStateAction<string[]>>, value: string) => {
     setter(prev => prev.includes(value) ? prev.filter(i => i !== value) : [...prev, value])
@@ -332,28 +427,6 @@ export default function MapaTestPage() {
                       </div>
                     </div>
 
-                    {/* DETALHES EXPANDIDOS */}
-                    {selected?.id === c.id && (
-                      <div className="mt-3 pt-3 border-t border-surface-border text-[10px] font-mono text-white/60 flex flex-col gap-1.5">
-                        <p>⛏️ RECURSOS: <span className="text-white/80">{TERRAIN_RESOURCES[c.terrain]}</span></p>
-                        
-                        {/* Relações */}
-                        {dInfo && (
-                          <p>🤝 RELAÇÃO: <span className={`font-bold ${dInfo.relation === 'enemy' ? 'text-red-400' : dInfo.relation === 'friend' ? 'text-green-400' : 'text-white'}`}>{dInfo.relation.toUpperCase()}</span></p>
-                        )}
-
-                        <div className="flex gap-2 mt-1 flex-wrap">
-                          <span className={`px-2 py-0.5 rounded border ${TERRAIN_COLORS[c.terrain]}`}>{c.terrain}</span>
-                          {dInfo?.hasEmbassy && <span className="bg-blue-500/20 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded">Embaixada</span>}
-                          {dInfo?.trade && <span className="bg-green-500/20 text-green-400 border border-green-500/30 px-2 py-0.5 rounded">Livre Comércio</span>}
-                          {dInfo?.sanctions && <span className="bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-0.5 rounded">Sancionado</span>}
-                        </div>
-
-                        <Link href={`/game/pais/${c.slug}`} className="mt-3 text-primary hover:text-primary-light text-xs font-bold uppercase tracking-widest transition-colors flex items-center justify-center gap-1 bg-primary/10 border border-primary/20 py-2 rounded-lg" onClick={(e) => e.stopPropagation()}>
-                          👁️ Ver perfil do país →
-                        </Link>
-                      </div>
-                    )}
                   </button>
                 )
               })}
@@ -362,13 +435,66 @@ export default function MapaTestPage() {
         </div>
       </div>
 
-      {/* MAPA DINÂMICO */}
+      {/* MAPA REGIONAL OFICIAL */}
       <div className="flex-1 h-full relative z-0">
-        <DynamicMap 
-          onCountryClick={handleGlobeClick} 
-          filteredCountryNames={filtered.map(c => c.name)} 
+        <DynamicMap
+          onRegionClick={handleRegionClick}
+          filteredCountryNames={isMapFilterActive ? filtered.map(c => c.name) : []}
+          isFilterActive={isMapFilterActive}
+          countryVisuals={countryVisuals}
+          regionIdsByMapKey={regionIdsByMapKey}
+          territoryVisualsByMapKey={territoryVisualsByMapKey}
         />
       </div>
+
+      {/* CABEÇALHO DE ESTADO E REGIÃO */}
+      <header className="pointer-events-none absolute left-1/2 top-4 z-[1000] flex w-[min(720px,calc(100%-2rem))] -translate-x-1/2 items-center gap-5 rounded-2xl border border-white/10 bg-black/75 px-5 py-3 text-white shadow-2xl backdrop-blur-xl">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary/70 bg-surface-input text-2xl shadow-[0_0_20px_rgba(59,130,246,0.25)]">
+          {selectedUser?.flag_url ? (
+            <img src={selectedUser.flag_url} alt={selectedName} className="h-full w-full object-cover" />
+          ) : (
+            <span>{selected?.flag_emoji || '◉'}</span>
+          )}
+        </div>
+
+        <div className="grid min-w-0 flex-1 grid-cols-2 divide-x divide-white/10">
+          <div className="min-w-0 pr-5">
+            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-blue-300">Estado</p>
+            {selected?.slug ? (
+              <Link
+                href={`/game/pais/${selected.slug}`}
+                className="pointer-events-auto mt-1 block truncate text-sm font-bold uppercase tracking-wider text-white transition hover:text-primary hover:underline"
+              >
+                {selectedName}
+              </Link>
+            ) : (
+              <p className="mt-1 truncate text-sm font-bold uppercase tracking-wider text-white">{selectedName}</p>
+            )}
+          </div>
+          <div className="min-w-0 pl-5">
+            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-blue-300">Região</p>
+            <div className="mt-1 flex items-center gap-2">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary/50 bg-surface-input text-sm">
+                {selectedRegionImage || selectedUser?.flag_url ? (
+                  <img src={selectedRegionImage || selectedUser?.flag_url || ''} alt={selectedRegion} className="h-full w-full object-cover" />
+                ) : (
+                  <span aria-hidden="true">🗺️</span>
+                )}
+              </div>
+            {selectedRegionId && selectedRegion !== 'Selecione uma região' ? (
+              <Link
+                href={`/game/regiao/${selectedRegionId}`}
+                className="pointer-events-auto mt-1 block truncate text-sm font-bold uppercase tracking-wider text-white transition hover:text-primary hover:underline"
+              >
+                {selectedRegion}
+              </Link>
+            ) : (
+              <p className="mt-1 truncate text-sm font-bold uppercase tracking-wider text-white">{selectedRegion}</p>
+            )}
+            </div>
+          </div>
+        </div>
+      </header>
 
       {/* BOTÃO VOLTAR */}
       <div className="absolute top-4 right-4 z-[1000]">

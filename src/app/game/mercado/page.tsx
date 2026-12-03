@@ -12,7 +12,7 @@ import {
   ShoppingCart, Tag, Loader2, ChevronDown, Package
 } from 'lucide-react'
 
-// ─── ITENS COMERCIAIS (Apenas Ícones, sem Emojis) ──────────
+// ─── ITENS COMERCIAIS ──────────
 const TRADE_ITEMS = [
   { id: 'gold',    label: 'Ouro',     icon: Coins,    category: 'resource' },
   { id: 'iron',    label: 'Ferro',    icon: Pickaxe,  category: 'resource' },
@@ -118,7 +118,6 @@ export default function MercadoPage() {
   const [filterItem, setFilterItem] = useState('')
   const [filterCategory, setFilterCategory] = useState<'all' | 'resource' | 'military'>('all')
   
-  // ✅ Inputs começam vazios
   const [newItem, setNewItem] = useState('gold')
   const [newQty, setNewQty] = useState<number | ''>('')
   const [newPrice, setNewPrice] = useState<number | ''>('')
@@ -127,10 +126,28 @@ export default function MercadoPage() {
   const [feedback, setFeedback] = useState('')
   const [submitting, setSubmitting] = useState(false)
   
-  // ✅ Histórico de Transações
   const [showHistory, setShowHistory] = useState(false)
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [loadingHistory, setLoadingHistory] = useState(false)
+
+  const [myEconomy, setMyEconomy] = useState<any>(null)
+  const [myMilitary, setMyMilitary] = useState<any>(null)
+
+  // ✅ CORREÇÃO TS: Usando country.id direto e o non-null assertion (!)
+  useEffect(() => {
+    if (!country?.id) return
+    
+    async function fetchOwnedResources() {
+      const [ecoRes, milRes] = await Promise.all([
+        supabase.from('economy').select('*').eq('country_id', country!.id).single(),
+        supabase.from('military').select('*').eq('country_id', country!.id).single()
+      ])
+      if (ecoRes.data) setMyEconomy(ecoRes.data)
+      if (milRes.data) setMyMilitary(milRes.data)
+    }
+    
+    fetchOwnedResources()
+  }, [country?.id, tab])
 
   const fetchHistory = useCallback(async () => {
     if (!country?.id) return
@@ -143,7 +160,8 @@ export default function MercadoPage() {
           buyer:countries!market_transactions_buyer_id_fkey(name, flag_emoji),
           seller:countries!market_transactions_seller_id_fkey(name, flag_emoji)
         `)
-        .or(`buyer_id.eq.${country.id},seller_id.eq.${country.id}`)
+        // ✅ CORREÇÃO TS: Usando o ! para garantir que é number
+        .or(`buyer_id.eq.${country!.id},seller_id.eq.${country!.id}`)
         .order('created_at', { ascending: false })
 
       if (data) setTransactions(data as any)
@@ -158,7 +176,6 @@ export default function MercadoPage() {
     if (showHistory) fetchHistory()
   }, [showHistory, fetchHistory])
 
-  // Filtra as opções do dropdown de itens baseado na categoria
   const filteredDropdownItems = TRADE_ITEMS.filter(
     item => filterCategory === 'all' || item.category === filterCategory
   )
@@ -172,11 +189,28 @@ export default function MercadoPage() {
     return true
   })
 
+  const getOwnedQuantity = (itemId: string): number => {
+    const itemInfo = ITEM_MAP[itemId]
+    if (!itemInfo) return 0
+    
+    if (itemInfo.category === 'military') {
+      return Number(myMilitary?.[itemId] || 0)
+    } else {
+      return Number(myEconomy?.[itemId] || 0)
+    }
+  }
+
   async function handlePlace() {
     const qty = Number(newQty)
     const price = Number(newPrice)
     if (!qty || qty <= 0 || !price || price <= 0) {
       setFeedback('❌ Preencha a quantidade e o preço corretamente.')
+      return
+    }
+
+    const available = getOwnedQuantity(newItem)
+    if (qty > available) {
+      setFeedback('❌ Você não tem essa quantidade disponível no armazém.')
       return
     }
 
@@ -189,6 +223,13 @@ export default function MercadoPage() {
       setNewQty('')
       setNewPrice('')
       refetch()
+      
+      if (country?.id) {
+        const updated = await supabase.from('economy').select('*').eq('country_id', country.id).single()
+        if (updated.data) setMyEconomy(updated.data)
+        const updatedMil = await supabase.from('military').select('*').eq('country_id', country.id).single()
+        if (updatedMil.data) setMyMilitary(updatedMil.data)
+      }
     } else {
       setFeedback('❌ ' + ((res as any)?.error || 'Erro ao publicar'))
     }
@@ -211,6 +252,13 @@ export default function MercadoPage() {
       setFeedback('✅ Compra realizada com sucesso!')
       setBuyQtys(prev => ({ ...prev, [orderId]: '' }))
       refetch()
+      
+      if (country?.id) {
+        const updated = await supabase.from('economy').select('*').eq('country_id', country.id).single()
+        if (updated.data) setMyEconomy(updated.data)
+        const updatedMil = await supabase.from('military').select('*').eq('country_id', country.id).single()
+        if (updatedMil.data) setMyMilitary(updatedMil.data)
+      }
     } else {
       setFeedback('❌ ' + ((res as any)?.error || 'Erro ao comprar'))
     }
@@ -226,6 +274,13 @@ export default function MercadoPage() {
     if (res.success) {
       setFeedback('✅ Oferta cancelada com sucesso!')
       refetch()
+      
+      if (country?.id) {
+        const updated = await supabase.from('economy').select('*').eq('country_id', country.id).single()
+        if (updated.data) setMyEconomy(updated.data)
+        const updatedMil = await supabase.from('military').select('*').eq('country_id', country.id).single()
+        if (updatedMil.data) setMyMilitary(updatedMil.data)
+      }
     } else {
       setFeedback('❌ ' + (res.error || 'Erro ao cancelar'))
     }
@@ -235,7 +290,6 @@ export default function MercadoPage() {
 
   if (loading) return <Loading />
 
-  // Opções para os dropdowns
   const categoryOptions = [
     { id: 'all', label: 'Todos os itens', icon: Package },
     { id: 'resource', label: 'Recursos', icon: Coins },
@@ -246,6 +300,8 @@ export default function MercadoPage() {
     { id: '', label: 'Todos', icon: Package },
     ...filteredDropdownItems
   ]
+
+  const currentAvailable = getOwnedQuantity(newItem)
 
   return (
     <div className="flex flex-col gap-4 pb-10 min-h-screen w-full max-w-4xl mx-auto px-4 sm:px-6 pt-68">
@@ -295,7 +351,6 @@ export default function MercadoPage() {
       {tab === 'comprar' && (
         <div className="flex flex-col gap-4">
           
-          {/* ─── FILTROS (Custom Dropdowns) ─── */}
           <div className="flex flex-wrap gap-2 z-20">
             <div className="flex-1 min-w-[140px]">
               <CustomDropdown 
@@ -303,7 +358,7 @@ export default function MercadoPage() {
                 value={filterCategory}
                 onChange={(val) => {
                   setFilterCategory(val as any)
-                  setFilterItem('') // Reseta o item ao trocar categoria
+                  setFilterItem('')
                 }}
               />
             </div>
@@ -316,7 +371,6 @@ export default function MercadoPage() {
             </div>
           </div>
 
-          {/* ─── LISTA DE OFERTAS ───────────────────── */}
           {filteredOffers.length === 0 ? (
             <div className="text-center py-12 bg-surface-card border border-surface-border rounded-xl mt-2">
               <Package size={40} className="text-white/20 mx-auto mb-3" />
@@ -375,7 +429,6 @@ export default function MercadoPage() {
             })
           )}
 
-          {/* ─── CRIAR OFERTA DE VENDA ────────────────────── */}
           <div className="mt-4 pt-6 border-t border-surface-border z-10">
             <div className="flex items-center gap-2 mb-4">
               <div className="w-1 h-3 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
@@ -395,15 +448,30 @@ export default function MercadoPage() {
               
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="flex-1">
-                  <label className="text-white/50 text-[10px] font-mono uppercase tracking-widest block mb-1">Quantidade</label>
-                  <input
-                    type="number"
-                    value={newQty}
-                    onChange={e => setNewQty(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="input-field w-full text-sm bg-surface-input font-mono"
-                    placeholder="0"
-                    min={1}
-                  />
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="text-white/50 text-[10px] font-mono uppercase tracking-widest">Quantidade</label>
+                    <span className="text-[10px] font-mono text-primary font-bold">
+                      Você tem: {formatNumber(currentAvailable)}
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      value={newQty}
+                      onChange={e => setNewQty(e.target.value === '' ? '' : Number(e.target.value))}
+                      className="input-field w-full text-sm bg-surface-input font-mono pr-12"
+                      placeholder="0"
+                      min={1}
+                      max={currentAvailable}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setNewQty(currentAvailable)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] bg-white/10 hover:bg-white/20 text-white px-2 py-1 rounded font-bold transition-colors"
+                    >
+                      MAX
+                    </button>
+                  </div>
                 </div>
                 <div className="flex-1">
                   <label className="text-white/50 text-[10px] font-mono uppercase tracking-widest block mb-1">Preço Unitário (R$)</label>
@@ -437,7 +505,6 @@ export default function MercadoPage() {
         </div>
       )}
 
-      {/* ─── MINHAS OFERTAS ────────────────────────────────── */}
       {tab === 'minhas' && (
         <div className="flex flex-col gap-3">
           {myOffers.length === 0 ? (
@@ -495,7 +562,6 @@ export default function MercadoPage() {
         </div>
       )}
 
-      {/* ─── MODAL DE HISTÓRICO ────────────────────────────── */}
       {showHistory && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <div className="bg-surface-card border border-surface-border rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl relative">

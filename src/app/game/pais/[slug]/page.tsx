@@ -6,12 +6,12 @@ import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
-import { Database } from '@/types/database'
+import { Database } from '@/lib/database'
 import { 
-  ArrowLeft, Shield, Landmark, Flag, Crown, Send, X, 
-  Package, Trophy, Swords, Ban, FileText, ChevronRight,
-  Mail, ArrowRightLeft, Eye, Book, Activity, Coins, Map, Crosshair, Users, Server, ThumbsUp, Image as ImageIcon, Plus, Minus,
-  Music, Landmark as LandmarkIcon, Heart
+  ArrowLeft, Shield, Landmark, Flag, Crown, X, 
+  Package, Swords, Ban, FileText,
+  Mail, ArrowRightLeft, Activity, Coins, Map, ThumbsUp, Image as ImageIcon, Plus, Minus,
+  Music
 } from 'lucide-react'
 import { formatMoney, formatNumber } from '@/utils/format'
 
@@ -41,13 +41,6 @@ const DIPLOMATIC_MESSAGES = [
   { id: 'threat', title: '⚡ Ameaça de Guerra', content: 'Seu país está brincando com fogo. Se continuar com essa atitude, não hesitaremos em usar todos os meios necessários para proteger nossos interesses.', effect_relation: -40, effect_approval: -15, effect_trust: -20 },
 ]
 
-const TRANSLATIONS: Record<string, string> = {
-  "Brasil": "Brazil", "Estados Unidos": "United States of America", "Rússia": "Russia", "China": "China",
-  "Argentina": "Argentina", "Canadá": "Canada", "Reino Unido": "United Kingdom", "França": "France",
-  "Alemanha": "Germany", "Japão": "Japan", "Itália": "Italy", "Espanha": "Spain", "Portugal": "Portugal",
-  "México": "Mexico", "Índia": "India", "Austrália": "Australia",
-}
-
 export default function PaisPage() {
   const params = useParams()
   const router = useRouter()
@@ -76,9 +69,9 @@ export default function PaisPage() {
   const [isFightingAlongside, setIsFightingAlongside] = useState(false)
   const [isFightingAgainst, setIsFightingAgainst] = useState(false)
 
-  // ─── BANNER CARROSSEL ──────────────────────────────────
+  // ─── BANNER CARROSSEL (AGORA PUXA DO COUNTRY) ──────────
   const [bannerIndex, setBannerIndex] = useState(0)
-  const bannerImages = userProfile?.banner_urls || []
+  const bannerImages = country?.banner_urls || []
   const hasBanner = bannerImages.length > 0
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
   
@@ -99,11 +92,6 @@ export default function PaisPage() {
     return () => { if (intervalRef.current) clearInterval(intervalRef.current) }
   }, [bannerImages.length])
 
-  const goToSlide = (index: number) => {
-    setBannerIndex(index)
-    startTimer()
-  }
-
   // ─── MODAIS E FEEDBACK ───────────────────────────────────
   const [showMessageModal, setShowMessageModal] = useState(false)
   const [showGalleryModal, setShowGalleryModal] = useState(false)
@@ -120,7 +108,6 @@ export default function PaisPage() {
       setLoading(true)
       setError('')
 
-      // ✅ Registra a atividade do jogador e a visita ao país
       if (user?.id && myCountry?.id) {
         await supabase.from('users').update({ last_login: new Date().toISOString() }).eq('user_id', user.id)
         if (Number(slug) !== myCountry.id) {
@@ -355,13 +342,11 @@ export default function PaisPage() {
   const roleLabel = country.is_active ? 'Jogador' : 'NPC'
 
   const displayedRegions = expandedRegions ? regions : regions.slice(0, 1)
-  const mapFocusName = TRANSLATIONS[country.name] || country.name
 
   return (
-    // ✅ pt-68 mantido, mas sem a barra azul
     <div className="max-w-5xl mx-auto pb-10 px-4 pt-68">
       
-      {/* BANNER */}
+      {/* BANNER (AGORA USA country?.banner_urls) */}
       <div className="relative w-full h-72 sm:h-80 rounded-lg overflow-hidden bg-[#0a0f18] border-2 border-[#1e3a8a] shadow-2xl mb-4 group">
         {hasBanner ? (
           <img 
@@ -375,16 +360,15 @@ export default function PaisPage() {
         
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />
 
-        {/* ✅ Botão Voltar flutuante sobre o banner */}
         <button onClick={() => router.back()} className="absolute top-4 left-4 z-20 bg-black/60 hover:bg-black/90 text-white p-2.5 rounded-full backdrop-blur-md border border-white/20 transition-all">
           <ArrowLeft size={20} />
         </button>
 
-        {/* ✅ Bandeira e Nomes no canto */}
         <div className="absolute bottom-4 left-4 flex items-center gap-4 z-10 bg-black/40 p-3 rounded-lg backdrop-blur-sm border border-white/10">
           <div className="w-20 h-14 rounded border-2 border-white/20 overflow-hidden shadow-lg bg-black shrink-0">
-            {userProfile?.flag_url ? (
-              <img src={userProfile.flag_url} alt="Flag" className="w-full h-full object-cover" />
+            {/* ✅ CORRIGIDO: country?.flag_url em vez de userProfile?.flag_url */}
+            {country.flag_url ? (
+              <img src={country.flag_url} alt="Flag" className="w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-3xl text-white/30">{country.flag_emoji}</div>
             )}
@@ -485,7 +469,6 @@ export default function PaisPage() {
             <div className="p-4 grid grid-cols-2 gap-4">
               <div className="flex flex-col items-center p-3 bg-black/20 border border-surface-border rounded-lg">
                 <p className="text-[10px] text-white/50 uppercase font-bold tracking-widest mb-2">Animal Oficial</p>
-                {/* ✅ object-contain mantém a proporção */}
                 <div className="w-20 h-20 rounded-lg overflow-hidden border border-white/10 bg-black/50 mb-3 shadow-inner flex items-center justify-center p-1">
                   {country.animal_image_url ? <img src={country.animal_image_url} className="w-full h-full object-contain" /> : <div className="w-full h-full flex items-center justify-center text-3xl">🐾</div>}
                 </div>
@@ -494,7 +477,6 @@ export default function PaisPage() {
               
               <div className="flex flex-col items-center p-3 bg-black/20 border border-surface-border rounded-lg">
                 <p className="text-[10px] text-white/50 uppercase font-bold tracking-widest mb-2">Moeda</p>
-                {/* ✅ object-contain mantém a proporção */}
                 <div className="w-20 h-20 rounded-lg overflow-hidden border border-white/10 bg-black/50 mb-3 shadow-inner flex items-center justify-center p-1">
                   {country.currency_logo_url ? <img src={country.currency_logo_url} className="w-full h-full object-contain" /> : <div className="w-full h-full flex items-center justify-center text-3xl">💰</div>}
                 </div>
@@ -553,8 +535,9 @@ export default function PaisPage() {
             </h3>
             
             <div className="w-40 h-52 rounded-lg overflow-hidden border border-surface-border bg-black/50 mb-3 relative shadow-inner">
-              {userProfile?.leader_url ? (
-                <img src={userProfile.leader_url} alt="Líder" className="w-full h-full object-cover" />
+              {/* ✅ CORRIGIDO: country?.leader_url em vez de userProfile?.leader_url */}
+              {country.leader_url ? (
+                <img src={country.leader_url} alt="Líder" className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-white/20">
                   <Crown size={48} />
@@ -595,7 +578,8 @@ export default function PaisPage() {
               <h2 className="text-white font-bold text-sm uppercase tracking-widest">Mapa</h2>
             </div>
             <div className="flex-1 relative">
-              <DynamicMap focusCountryName={mapFocusName} />
+              {/* ✅ CORRIGIDO: Removida a prop focusCountryName */}
+              <DynamicMap />
             </div>
           </div>
 

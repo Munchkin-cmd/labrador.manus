@@ -1,8 +1,8 @@
-// hooks/useWar.ts - VERSÃO FINAL COMPLETA
+// hooks/useWar.ts - VERSÃO FINAL CORRIGIDA (Com flag_url do país e damage no ataque)
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
-import { Database } from '@/types/database'
+import { Database } from '@/lib/database'
 
 export interface War {
   id: string
@@ -11,47 +11,45 @@ export interface War {
   status: string
   terrain: string
   started_at: string
+  ends_at: string
   ended_at?: string | null
   winner_id?: number | null
+  winner_side?: string | null
   damage_to_attacker: number | null
   damage_to_defender: number | null
   pending_peace_from: number | null
-  is_annexed?: boolean | null
+  attacker_region_id: string
+  defender_region_id: string
+  pledged_region_id: string
   attacker: {
     id: number
     name: string
     flag_emoji: string
-    users?: { flag_url: string | null } | { flag_url: string | null }[] | null
+    flag_url?: string | null // ✅ Agora puxa direto do país
   }
   defender: {
     id: number
     name: string
     flag_emoji: string
-    users?: { flag_url: string | null } | { flag_url: string | null }[] | null
+    flag_url?: string | null // ✅ Agora puxa direto do país
   }
-  attacker_region?: { name: string } | null
-  defender_region?: { name: string } | null
+  attacker_region?: { name: string; image_url?: string } | null
+  defender_region?: { name: string; image_url?: string } | null
   participants?: any[] 
 }
 
 type CombatXPRow = Database['public']['Tables']['combat_xp']['Row']
 export interface CombatXP extends CombatXPRow {}
 
-type RpcAttackResult = {
-  success: boolean
-  damage_dealt: number
-  losses_suffered: number
-  victory?: boolean
-  winner_id?: number | null
-  loser_id?: number | null
-  message?: string 
-  error?: string
-}
-
 type RpcSimpleResult = {
   success: boolean
   message?: string
   error?: string
+}
+
+// ✅ Novo tipo para o Ataque que inclui o dano
+type RpcAttackResult = RpcSimpleResult & {
+  damage?: number
 }
 
 export function useWar() {
@@ -80,24 +78,25 @@ export function useWar() {
     setError(null)
 
     try {
+      // ✅ CORREÇÃO: Removido 'users(flag_url)' e adicionado 'flag_url' diretamente no país
       const selectQuery = `
         *,
-        attacker:countries!wars_attacker_id_fkey(id, name, flag_emoji, users(flag_url)),
-        defender:countries!wars_defender_id_fkey(id, name, flag_emoji, users(flag_url)),
-        attacker_region:regions!wars_attacker_region_id_fkey(name),
-        defender_region:regions!wars_defender_region_id_fkey(name),
+        attacker:countries!wars_attacker_id_fkey(id, name, flag_emoji, flag_url),
+        defender:countries!wars_defender_id_fkey(id, name, flag_emoji, flag_url),
+        attacker_region:regions!wars_attacker_region_id_fkey(name, image_url),
+        defender_region:regions!wars_defender_region_id_fkey(name, image_url),
         participants:war_participants(
           country_id, 
           side,
+          role,
           damage_dealt,
-          country:countries(id, name, flag_emoji, users(flag_url))
+          last_attack_at,
+          country:countries(id, name, flag_emoji, flag_url)
         )
       `;
 
       const [activeWarsData, endedWarsData, militaryData, combatXPData] = await Promise.all([
-        // ✅ 1. Busca APENAS guerras ativas e pausadas
-        supabase.from('wars').select(selectQuery).in('status', ['active', 'paused']).order('started_at', { ascending: false }),
-        // ✅ 2. Busca guerras encerradas para o Histórico
+        supabase.from('wars').select(selectQuery).in('status', ['active', 'awaiting_resolution']).order('started_at', { ascending: false }),
         supabase.from('wars').select(selectQuery).in('status', ['ended', 'peace']).order('started_at', { ascending: false }).limit(50),
         supabase.from('military').select('*').eq('country_id', country.id).limit(1),
         supabase.from('combat_xp').select('*').eq('country_id', country.id).maybeSingle(),
@@ -106,19 +105,17 @@ export function useWar() {
       const activeWars = (activeWarsData?.data as any[]) || []
       const ended = (endedWarsData?.data as any[]) || []
 
-      // Filtra Minhas Guerras (Apenas as Ativas)
       const myWarsFiltered = activeWars.filter(w => 
         Number(w.attacker_id) === Number(country.id) || 
         Number(w.defender_id) === Number(country.id) || 
         w.participants?.some((p: any) => Number(p.country_id) === Number(country.id))
       )
 
-      // Todas as guerras ativas do mundo
       const worldWarsFiltered = activeWars.filter(w => w.status === 'active').slice(0, 20)
 
       setMyWars(myWarsFiltered)
       setWorldWars(worldWarsFiltered)
-      setEndedWars(ended) // Histórico
+      setEndedWars(ended)
       setMilitary(militaryData?.data?.[0] || null)
       setCombatXP(combatXPData?.data ? (combatXPData.data as CombatXP) : null)
 
@@ -147,11 +144,11 @@ export function useWar() {
     }
   }, [country?.id, fetchAll])
 
-  // ✅ CORREÇÃO: Agora recebe explicitamente as regiões escolhidas pelo usuário
   async function declareWar(
     targetId: number, 
     attackerRegionId: string, 
-    defenderRegionId: string
+    defenderRegionId: string,
+    pledgedRegionId: string
   ): Promise<RpcSimpleResult> {
     if (!country?.id) return { success: false, error: 'País não encontrado' }
     
@@ -159,7 +156,8 @@ export function useWar() {
       p_attacker_id: country.id, 
       p_attacker_region_id: attackerRegionId,
       p_defender_id: targetId,
-      p_defender_region_id: defenderRegionId
+      p_defender_region_id: defenderRegionId,
+      p_pledged_region_id: pledgedRegionId
     })
     
     await fetchAll(true, true)
@@ -167,37 +165,45 @@ export function useWar() {
     return (data as RpcSimpleResult) ?? { success: false, error: 'Erro desconhecido' }
   }
 
-  async function attack(warId: string, unitType: string, quantity: number): Promise<RpcAttackResult> {
-    if (!country?.id) return { success: false, error: 'País não encontrado', damage_dealt: 0, losses_suffered: 0 }
-    try {
-      const { data, error } = await supabase.rpc('attack', { p_war_id: warId, p_attacker_id: country.id, p_unit_type: unitType, p_quantity: quantity })
-      if (error) throw error
-      await fetchAll(true, true)
-      return (data as RpcAttackResult) ?? { success: false, error: 'Erro', damage_dealt: 0, losses_suffered: 0 }
-    } catch (err: any) {
-      return { success: false, error: err.message, damage_dealt: 0, losses_suffered: 0 }
-    }
+  // ✅ CORREÇÃO: Tipagem atualizada para RpcAttackResult
+  async function attack(warId: string, items: { unit_type: string, quantity: number }[]): Promise<RpcAttackResult> {
+    if (!country?.id) return { success: false, error: 'País não encontrado' }
+    
+    const war = myWars.find(w => w.id === warId) || worldWars.find(w => w.id === warId)
+    if (!war) return { success: false, error: 'Guerra não encontrada' }
+
+    const isAttacker = Number(war.attacker_id) === Number(country.id)
+    const originId = isAttacker ? war.attacker_region_id : war.defender_region_id
+    const targetId = isAttacker ? war.defender_region_id : war.attacker_region_id
+
+    const { data, error } = await supabase.rpc('submit_war_attack', { 
+      p_war_id: warId, 
+      p_country_id: country.id, 
+      p_origin_region_id: originId,
+      p_target_region_id: targetId,
+      p_items: items 
+    })
+    
+    await fetchAll(true, true)
+    if (error) return { success: false, error: error.message }
+    return (data as RpcAttackResult) ?? { success: false, error: 'Erro desconhecido' }
   }
 
-  async function proposePeace(warId: string): Promise<RpcSimpleResult> {
+  async function proposePeace(warId: string, message: string = 'Proposta de acordo de paz.'): Promise<RpcSimpleResult> {
     if (!country?.id) return { success: false, error: 'País não encontrado' }
-    const { data, error } = await supabase.rpc('propose_peace', { p_war_id: warId, p_country_id: country.id })
+    const { data, error } = await supabase.rpc('propose_peace', { p_war_id: warId, p_country_id: country.id, p_message: message })
     await fetchAll(true, true)
     if (error) return { success: false, error: error.message }
     return (data as RpcSimpleResult) ?? { success: false, error: 'Erro desconhecido' }
   }
 
-  async function acceptPeace(warId: string): Promise<RpcSimpleResult> {
+  async function respondPeace(warId: string, accept: boolean): Promise<RpcSimpleResult> {
     if (!country?.id) return { success: false, error: 'País não encontrado' }
-    const { data, error } = await supabase.rpc('accept_peace', { p_war_id: warId, p_country_id: country.id })
-    await fetchAll(true, true)
-    if (error) return { success: false, error: error.message }
-    return (data as RpcSimpleResult) ?? { success: false, error: 'Erro desconhecido' }
-  }
-
-  async function rejectPeace(warId: string): Promise<RpcSimpleResult> {
-    if (!country?.id) return { success: false, error: 'País não encontrado' }
-    const { data, error } = await supabase.rpc('reject_peace', { p_war_id: warId, p_country_id: country.id })
+    const { data, error } = await supabase.rpc('respond_peace', { 
+      p_war_id: warId, 
+      p_country_id: country.id,
+      p_accept: accept 
+    })
     await fetchAll(true, true)
     if (error) return { success: false, error: error.message }
     return (data as RpcSimpleResult) ?? { success: false, error: 'Erro desconhecido' }
@@ -227,18 +233,18 @@ export function useWar() {
 
   async function leaveWar(warId: string): Promise<RpcSimpleResult> {
     if (!country?.id) return { success: false, error: 'País não encontrado' }
-    const { error } = await supabase.from('war_participants').delete().eq('war_id', warId).eq('country_id', country.id)
+    const { data, error } = await supabase.rpc('leave_war', { p_war_id: warId, p_country_id: country.id })
+    
     if (error) return { success: false, error: error.message }
     await fetchAll(true, true) 
-    return { success: true, message: 'Você se retirou da guerra. Seu dano anterior foi mantido no placar.' }
+    return (data as RpcSimpleResult) ?? { success: false, error: 'Erro desconhecido' }
   }
 
-  async function annexTerritory(warId: string): Promise<RpcSimpleResult> {
+  async function annexRegion(warId: string): Promise<RpcSimpleResult> {
     if (!country?.id) return { success: false, error: 'País não encontrado' }
     
-    const { data, error } = await supabase.rpc('annex_war_territory', { 
-      p_war_id: warId, 
-      p_winner_id: country.id 
+    const { data, error } = await supabase.rpc('finalize_war_annex', { 
+      p_war_id: warId 
     })
     
     await fetchAll(true, true)
@@ -248,8 +254,8 @@ export function useWar() {
 
   return {
     myWars, worldWars, endedWars, military, combatXP, loading, error,
-    declareWar, attack, proposePeace, acceptPeace, rejectPeace,
-    proposeJoinWar, leaveWar, annexTerritory,
+    declareWar, attack, proposePeace, respondPeace,
+    proposeJoinWar, leaveWar, annexRegion,
     refetch: () => fetchAll(false, true),
   }
 }

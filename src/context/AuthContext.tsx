@@ -12,9 +12,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { setUser, setCountry, setLoading } = useAuthStore()
 
-  // ✅ Função auxiliar CORRIGIDA: Pega o ID da própria store, sem risco de undefined
   async function fetchUserCountry() {
-    // Pega o usuário atual diretamente do estado global da store
     const currentUser = useAuthStore.getState().user
     if (!currentUser) {
       setLoading(false)
@@ -24,13 +22,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data } = await supabase
       .from('users')
       .select('country_id')
-      .eq('user_id', currentUser.id) // ✅ Agora é 100% string (sem erro TS)
+      .eq('user_id', currentUser.id)
       .maybeSingle()
 
     if (data?.country_id) {
       const { data: country } = await supabase
         .from('countries')
-        .select('id, name, flag_emoji')
+        // ✅ MUDANÇA: Adicionado flag_url na busca
+        .select('id, name, flag_emoji, flag_url')
         .eq('id', data.country_id)
         .maybeSingle()
 
@@ -64,11 +63,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     checkSession()
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      console.log('🔄 AuthStateChange:', event, session?.user?.id)
-
       if (!isMounted) return
 
-      // ✅ Corrigido: Trata o INITIAL_SESSION corretamente (essencial para evitar o 401)
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
         if (session?.user) {
           setUser({ id: session.user.id, email: session.user.email! })

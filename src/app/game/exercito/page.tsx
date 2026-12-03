@@ -12,15 +12,15 @@ import {
 
 const MILITARY_UNITS = [
   { key: 'soldiers', label: 'Soldados', icon: Users, requires: ['barracks'], description: 'Infantaria básica para ocupação e combate.' },
-  { key: 'tanks', label: 'Tanques', icon: Shield, requires: ['weapons_factory'], description: 'Blindados pesados para quebrar linhas inimigas.' },
-  { key: 'artillery', label: 'Artilharia', icon: Bomb, requires: ['weapons_factory'], description: 'Fogo de longo alcance.' },
-  { key: 'aircraft', label: 'Aeronaves', icon: Plane, requires: ['barracks'], description: 'Superioridade aérea e bombardeios.' },
-  { key: 'helicopters', label: 'Helicópteros', icon: Plane, requires: ['air_base'], description: 'Apoio aéreo e transporte rápido.' },
-  { key: 'drones', label: 'Drones', icon: Target, requires: ['air_base'], description: 'Vigilância e ataques precisos.' },
-  { key: 'missiles', label: 'Mísseis', icon: Swords, requires: ['weapons_factory'], description: 'Ataques de longa distância devastadores.' },
-  { key: 'ships', label: 'Navios', icon: Ship, requires: ['drydock'], description: 'Poder naval para controle costeiro.' },
-  { key: 'submarines', label: 'Submarinos', icon: Ship, requires: ['drydock'], description: 'Guerra naval furtiva.' },
-  { key: 'warheads', label: 'Ogivas', icon: Zap, requires: ['weapons_factory', 'nuclear_power_plant'], description: 'Arma de destruição em massa.' },
+  { key: 'tanks', label: 'Tanques', icon: Shield, requires: ['arms_factory'], description: 'Blindados pesados para quebrar linhas inimigas.' },
+  { key: 'artillery', label: 'Artilharia', icon: Bomb, requires: ['arms_factory'], description: 'Fogo de longo alcance.' },
+  { key: 'aircraft', label: 'Aeronaves', icon: Plane, requires: ['hangar'], description: 'Superioridade aérea e bombardeios.' },
+  { key: 'helicopters', label: 'Helicópteros', icon: Plane, requires: ['hangar'], description: 'Apoio aéreo e transporte rápido.' },
+  { key: 'drones', label: 'Drones', icon: Target, requires: ['hangar'], description: 'Vigilância e ataques precisos.' },
+  { key: 'missiles', label: 'Mísseis', icon: Swords, requires: ['silo'], description: 'Ataques de longa distância devastadores.' },
+  { key: 'ships', label: 'Navios', icon: Ship, requires: ['dry_dock'], description: 'Poder naval para controle costeiro.' },
+  { key: 'submarines', label: 'Submarinos', icon: Ship, requires: ['dry_dock'], description: 'Guerra naval furtiva.' },
+  { key: 'warheads', label: 'Ogivas', icon: Zap, requires: ['silo', 'nuclear_plant'], description: 'Arma de destruição em massa.' },
 ]
 
 const DEFAULT_BANNER = 'https://images.unsplash.com/photo-1579912422987-aa812e1e1984?q=80&w=2000&auto=format&fit=crop'
@@ -37,7 +37,7 @@ export default function ArmyPage() {
   const [military, setMilitary] = useState<any>(null)
   const [buildings, setBuildings] = useState<any[]>([])
   const [catalog, setCatalog] = useState<any[]>([])
-  const [bannerUrl, setBannerUrl] = useState<string | null>(null) // ✅ NOVO ESTADO
+  const [bannerUrl, setBannerUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   
   const [isProcessing, setIsProcessing] = useState<string | null>(null)
@@ -47,7 +47,6 @@ export default function ArmyPage() {
   async function fetchData() {
     if (!country?.id) return
     
-    // ✅ CORREÇÃO: Adicionado a busca do banner militar do país
     const [milRes, bldRes, catRes, countryRes] = await Promise.all([
       supabase.from('military').select('*').eq('country_id', country.id).maybeSingle(),
       supabase.from('buildings').select('building_type').eq('country_id', country.id).eq('is_built', true),
@@ -59,7 +58,6 @@ export default function ArmyPage() {
     setBuildings(bldRes.data || [])
     setCatalog(catRes.data || [])
     
-    // ✅ Define o banner se existir
     if (countryRes.data?.military_banner_url) {
       setBannerUrl(countryRes.data.military_banner_url)
     }
@@ -81,9 +79,10 @@ export default function ArmyPage() {
     setIsProcessing(unitKey)
     setFeedback(null)
 
+    // ✅ CORREÇÃO AQUI: p_unit_type em vez de p_equip_type
     const { data, error } = await supabase.rpc('produce_equipment', {
       p_country_id: country!.id,
-      p_equip_type: unitKey,
+      p_unit_type: unitKey, 
       p_quantity: qty
     })
 
@@ -106,9 +105,10 @@ export default function ArmyPage() {
     setIsProcessing(unitKey)
     setFeedback(null)
 
-    const { data, error } = await supabase.rpc('disband_equipment' as any, {
+    // ✅ CORREÇÃO AQUI: Removeu o "as any" e ajustou o parâmetro
+    const { data, error } = await supabase.rpc('disband_equipment', {
       p_country_id: country!.id,
-      p_equip_type: unitKey,
+      p_unit_type: unitKey,
       p_quantity: qty
     })
 
@@ -131,7 +131,6 @@ export default function ArmyPage() {
   return (
     <div className="flex flex-col pb-10 max-w-7xl mx-auto w-full pt-68">
       
-      {/* ✅ BANNER DINÂMICO: Usa o do banco, senão usa o padrão */}
       <div className="relative w-full h-48 md:h-64 shadow-2xl">
         <div 
           className="absolute inset-0 bg-cover bg-center" 

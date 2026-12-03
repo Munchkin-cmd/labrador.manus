@@ -1,27 +1,28 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useWar, War } from '@/hooks/useWar'
 import { useAuthStore } from '@/store/authStore'
 import { formatNumber } from '@/utils/format'
-import { Swords, Check, X, Clock, MapPin, Users, ChevronDown, ChevronUp, Landmark, History, Trophy } from 'lucide-react'
+import { Swords, Check, X, Clock, MapPin, Users, ChevronDown, ChevronUp, Handshake, History, Trophy, ShieldAlert, Map } from 'lucide-react'
 
 const UNITS = [
-  { key: 'soldiers',    label: 'Soldados',    emoji: '⚔️' },
-  { key: 'tanks',       label: 'Tanques',     emoji: '🛡️' },
-  { key: 'artillery',   label: 'Artilharia',  emoji: '💣' },
-  { key: 'aircraft',    label: 'Aeronaves',   emoji: '✈️' },
-  { key: 'helicopters', label: 'Helicópteros',emoji: '🚁' },
-  { key: 'drones',      label: 'Drones',      emoji: '🤖' },
-  { key: 'missiles',    label: 'Mísseis',     emoji: '🎯' },
-  { key: 'warheads',    label: 'Ogivas',      emoji: '☢️' },
+  { key: 'soldiers', label: 'Soldados', emoji: '⚔️' },
+  { key: 'tanks', label: 'Tanques', emoji: '🛡️' },
+  { key: 'artillery', label: 'Artilharia', emoji: '💣' },
+  { key: 'aircraft', label: 'Aeronaves', emoji: '✈️' },
+  { key: 'helicopters', label: 'Helicópteros', emoji: '🚁' },
+  { key: 'drones', label: 'Drones', emoji: '🤖' },
+  { key: 'missiles', label: 'Mísseis', emoji: '🎯' },
+  { key: 'warheads', label: 'Ogivas', emoji: '☢️' },
 ]
 
 export default function WarPage() {
   const {
-    worldWars, endedWars, military, combatXP, loading,
-    attack, proposePeace, acceptPeace, rejectPeace, proposeJoinWar, leaveWar, annexTerritory,
+    myWars, worldWars, endedWars, military, combatXP, loading,
+    attack, proposePeace, respondPeace, proposeJoinWar, leaveWar, annexRegion
   } = useWar()
+  
   const { country: myCountry } = useAuthStore()
 
   const [attackWarId, setAttackWarId] = useState('')
@@ -31,8 +32,10 @@ export default function WarPage() {
   const [submitting, setSubmitting] = useState(false)
   const [peaceLoading, setPeaceLoading] = useState<string | null>(null)
   const [joining, setJoining] = useState<string | null>(null)
-  
   const [showHistory, setShowHistory] = useState(false)
+
+  const [winnerWar, setWinnerWar] = useState<War | null>(null)
+  const [resolving, setResolving] = useState(false)
 
   if (loading) {
     return (
@@ -45,67 +48,62 @@ export default function WarPage() {
   async function handleAttack() {
     if (!attackWarId || !attackUnit) return
     setSubmitting(true); setFeedback('')
-    const res = await attack(attackWarId, attackUnit, attackQty)
+    
+    const items = [{ unit_type: attackUnit, quantity: attackQty }]
+    const res = await attack(attackWarId, items)
     
     if (res.success) {
-      if (res.victory) {
-        setFeedback(`🏆 ${res.message}`)
-        setTimeout(() => { setAttackWarId(''); setFeedback(''); setAttackQty(1); setAttackUnit('') }, 4000)
-      } else {
-        setFeedback(`✅ Ataque realizado! Dano: ${formatNumber(res.damage_dealt)} | Perdas: ${formatNumber(res.losses_suffered)}`)
-        setTimeout(() => { setAttackWarId(''); setFeedback(''); setAttackQty(1); setAttackUnit('') }, 2500)
-      }
+      // ✅ CORREÇÃO: res.damage agora existe
+      setFeedback(`✅ Ataque realizado! Dano: ${formatNumber(res.damage || 0)}`)
+      setTimeout(() => { setAttackWarId(''); setFeedback(''); setAttackQty(1); setAttackUnit('') }, 2500)
     } else {
       setFeedback(`❌ ${res.error || 'Erro ao atacar'}`)
     }
     setSubmitting(false)
   }
 
-  async function handleAnnex(warId: string) {
-    if (!confirm('Tem certeza que deseja anexar o território? A ação é irreversível e mudará o mapa.')) return
-    setPeaceLoading(warId)
-    const res = await annexTerritory(warId)
-    alert(res.success ? `✅ ${res.message}` : `❌ ${res.error}`)
-    setPeaceLoading(null)
-  }
-
   async function handleProposePeace(warId: string) {
-    if (!confirm('Tem certeza que deseja propor paz? O inimigo poderá aceitar ou recusar.')) return
+    if (!confirm('Propor paz encerrará a guerra se aceita. Confirmar?')) return
     setPeaceLoading(warId)
     const res = await proposePeace(warId)
-    alert(res.success ? '🕊️ Proposta de paz enviada!' : `❌ ${res.error}`)
+    alert(res.success ? '🤝 Proposta de paz enviada!' : `❌ ${res.error}`)
     setPeaceLoading(null)
   }
 
   async function handleAcceptPeace(warId: string) {
     if (!confirm('Aceitar a paz encerrará a guerra permanentemente. Confirmar?')) return
     setPeaceLoading(warId)
-    const res = await acceptPeace(warId)
-    alert(res.success ? '🕊️ Paz aceita! Guerra encerrada.' : `❌ ${res.error}`)
+    const res = await respondPeace(warId, true)
+    alert(res.success ? '🤝 Paz aceita! Guerra encerrada.' : `❌ ${res.error}`)
     setPeaceLoading(null)
   }
 
   async function handleRejectPeace(warId: string) {
-    if (!confirm('Recusar a paz fará a guerra continuar. Confirmar?')) return
     setPeaceLoading(warId)
-    const res = await rejectPeace(warId)
-    alert(res.success ? '❌ Paz recusada. A guerra continua.' : `❌ ${res.error}`)
+    const res = await respondPeace(warId, false)
+    alert(res.success ? 'Paz recusada. A guerra continua.' : `❌ ${res.error}`)
     setPeaceLoading(null)
   }
 
-  async function handleJoinWar(warId: string, side: 'attacker' | 'defender', targetId: number) {
-    setJoining(warId)
-    const res = await proposeJoinWar(warId, side, targetId)
-    alert(res.success ? res.message : `❌ ${res.error}`)
-    setJoining(null)
-  }
-
   async function handleLeaveWar(warId: string) {
-    if (!confirm('Tem certeza que deseja sair desta guerra? Seu dano já causado continuará contabilizado no placar geral.')) return
+    if (!confirm('Deseja se retirar da guerra como aliado?')) return
     setPeaceLoading(warId)
     const res = await leaveWar(warId)
     alert(res.success ? res.message : `❌ ${res.error}`)
     setPeaceLoading(null)
+  }
+
+  async function handleAnnexWar() {
+    if (!winnerWar) return
+    setResolving(true)
+    const res = await annexRegion(winnerWar.id)
+    if (res.success) {
+      alert('🏆 Região anexada com sucesso!')
+      setWinnerWar(null)
+    } else {
+      alert(`❌ ${res.error}`)
+    }
+    setResolving(false)
   }
 
   return (
@@ -118,21 +116,19 @@ export default function WarPage() {
           </h1>
           {combatXP && (
             <p className="text-xs text-white/40 mt-1">
-              ⚔️ XP: <span className="text-primary font-bold">{combatXP.experience || 0}</span>
-              {' '} | 🏆 Guerras: <span className="text-white font-bold">{combatXP.wars_participated || 0}</span>
+              ⚔️ XP Militar: <span className="text-primary font-bold">{combatXP.experience || 0}</span>
             </p>
           )}
         </div>
       </div>
 
-      {/* ─── GUERRAS GLOBAIS ────────────────────────────────────── */}
       <div>
         <p className="text-xs font-bold tracking-widest text-white/40 uppercase mb-3">
           Guerras no Mundo ({worldWars.length})
         </p>
         {worldWars.length === 0 ? (
           <div className="bg-surface-card rounded-xl p-8 text-center border border-surface-border">
-            <p className="text-5xl mb-3">🕊️</p>
+            <p className="text-5xl mb-3">🛡️</p>
             <p className="text-white/40 text-sm">Nenhuma guerra ativa no momento.</p>
           </div>
         ) : (
@@ -145,42 +141,108 @@ export default function WarPage() {
                 onAcceptPeace={() => handleAcceptPeace(war.id)}
                 onRejectPeace={() => handleRejectPeace(war.id)}
                 onLeaveWar={() => handleLeaveWar(war.id)}
-                onAnnex={() => handleAnnex(war.id)}
-                enemyProposedPeace={war.pending_peace_from !== null && Number(war.pending_peace_from) !== Number(myCountry?.id)}
-                iProposedPeace={war.pending_peace_from !== null && Number(war.pending_peace_from) === Number(myCountry?.id)}
+                onResolveWar={() => setWinnerWar(war)}
                 peaceLoading={peaceLoading === war.id}
-                onJoinAttacker={() => handleJoinWar(war.id, 'attacker', war.attacker_id)}
-                onJoinDefender={() => handleJoinWar(war.id, 'defender', war.defender_id)}
-                joining={joining === war.id}
               />
             ))}
           </div>
         )}
       </div>
 
-      {/* ─── BOTÃO HISTÓRICO ────────────────────────────────────── */}
       <button 
         onClick={() => setShowHistory(true)}
         className="mt-4 flex items-center justify-center gap-2 w-full py-4 bg-surface-card hover:bg-white/5 border border-surface-border rounded-xl transition-colors text-white font-bold text-sm"
       >
-        <History size={18} className="text-white/60" />
-        HISTÓRICO DE GUERRA
+        <History size={18} className="text-white/60" /> HISTÓRICO DE GUERRA
       </button>
 
-      {/* ─── MODAL HISTÓRICO ────────────────────────────────────── */}
-      {showHistory && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="bg-[#1a1a2e] border border-surface-border rounded-2xl p-5 sm:p-6 w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl relative">
+      {/* MODAL DE ATAQUE */}
+      {attackWarId && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center sm:items-center">
+          <div className="w-full max-w-lg bg-[#1a1a2e] rounded-t-2xl sm:rounded-2xl p-6 border border-surface-border max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-white font-bold text-lg flex items-center gap-2">
+                <Swords size={20} className="text-red-500" /> Enviar Ataque
+              </h3>
+              <button onClick={() => { setAttackWarId(''); setFeedback('') }} className="text-white/40 hover:text-white text-xl">
+                <X size={24} />
+              </button>
+            </div>
             
+            <label className="text-white/60 text-sm font-semibold block mb-1.5">Unidade</label>
+            <select value={attackUnit} onChange={(e) => setAttackUnit(e.target.value)} className="input-field mb-4 w-full bg-black/40">
+              <option value="">Selecionar unidade...</option>
+              {UNITS.map((u) => (
+                <option key={u.key} value={u.key}>{u.emoji} {u.label} (disp.: {formatNumber(military?.[u.key] ?? 0)})</option>
+              ))}
+            </select>
+            
+            <label className="text-white/60 text-sm font-semibold block mb-1.5">Quantidade</label>
+            <div className="flex gap-2 mb-5">
+              <input type="number" min={1} max={military?.[attackUnit] ?? 1} value={attackQty} onChange={(e) => setAttackQty(Number(e.target.value))} className="input-field flex-1 bg-black/40" placeholder="Qtd" />
+              <button onClick={handleAttack} disabled={!attackUnit || submitting} className="bg-red-600 hover:bg-red-500 disabled:opacity-30 text-white font-bold px-6 rounded-xl transition-colors shadow-lg">
+                {submitting ? 'Atacando...' : 'ATACAR'}
+              </button>
+            </div>
+            {feedback && (
+              <p className={`text-sm text-center p-3 rounded-lg font-semibold ${feedback.startsWith('✅') ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
+                {feedback}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE VITÓRIA */}
+      {winnerWar && (
+        <div className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-[#1a1a2e] border border-yellow-500/30 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl text-center">
+            
+            <div className="bg-gradient-to-b from-yellow-900/40 to-transparent p-8 pb-4 relative">
+              <button onClick={() => setWinnerWar(null)} className="absolute top-4 right-4 text-white/40 hover:text-white transition">
+                <X size={20} />
+              </button>
+              <Trophy size={64} className="text-yellow-400 mx-auto mb-4 drop-shadow-[0_0_20px_rgba(250,204,21,0.6)]" />
+              <h2 className="text-2xl font-black text-white uppercase tracking-widest">Vitória Absoluta!</h2>
+              <p className="text-yellow-200/60 text-sm mt-2">O seu país dominou o campo de batalha.</p>
+            </div>
+
+            <div className="p-6 pt-2">
+              <div className="bg-black/40 border border-white/10 rounded-xl p-4 mb-6">
+                <p className="text-xs text-white/50 uppercase tracking-widest mb-2">Região conquistada</p>
+                <p className="text-xl font-bold text-white flex items-center justify-center gap-2">
+                  <MapPin className="text-emerald-400" size={20} />
+                  {winnerWar.winner_side === 'attacker' ? winnerWar.defender_region?.name : winnerWar.attacker_region?.name || 'Região em disputa'}
+                </p>
+                <p className="text-[11px] text-white/40 mt-2">
+                  Todos os edifícios e o terreno original serão transferidos para o seu controle.
+                </p>
+              </div>
+
+              <button 
+                onClick={handleAnnexWar} 
+                disabled={resolving} 
+                className="w-full bg-yellow-600 hover:bg-yellow-500 disabled:opacity-50 text-black font-black py-4 rounded-xl transition-all shadow-[0_0_15px_rgba(250,204,21,0.3)] flex items-center justify-center gap-2"
+              >
+                {resolving ? 'Anexando...' : <><Map size={20} /> ANEXAR TERRITÓRIO</>}
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE HISTÓRICO */}
+      {showHistory && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#1a1a2e] border border-surface-border rounded-2xl p-6 w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl relative">
             <button onClick={() => setShowHistory(false)} className="absolute top-4 right-4 text-white/40 hover:text-white bg-black/20 p-2 rounded-full transition-colors">
               <X size={20} />
             </button>
-
             <h2 className="text-xl font-black text-white flex items-center gap-2 mb-6">
               <History className="text-primary" /> Histórico de Guerras
             </h2>
-
-            <div className="overflow-y-auto flex-1 pr-2 space-y-3">
+            <div className="overflow-y-auto flex-1 pr-2 space-y-3 custom-scrollbar">
               {endedWars.length === 0 ? (
                 <p className="text-white/40 text-center py-8">Nenhuma guerra encerrada ainda.</p>
               ) : (
@@ -227,40 +289,6 @@ export default function WarPage() {
         </div>
       )}
 
-      {/* ─── MODAL DE ATAQUE ────────────────────────────────────── */}
-      {attackWarId && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center sm:items-center">
-          <div className="w-full max-w-lg bg-[#1a1a2e] rounded-t-2xl sm:rounded-2xl p-6 border border-surface-border max-h-[90vh] overflow-y-auto shadow-2xl">
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-white font-bold text-lg flex items-center gap-2">
-                <Swords size={20} className="text-red-500" /> Enviar Ataque
-              </h3>
-              <button onClick={() => { setAttackWarId(''); setFeedback('') }} className="text-white/40 hover:text-white text-xl">
-                <X size={24} />
-              </button>
-            </div>
-            <label className="text-white/60 text-sm font-semibold block mb-1.5">Unidade</label>
-            <select value={attackUnit} onChange={(e) => setAttackUnit(e.target.value)} className="input-field mb-4 w-full bg-black/40">
-              <option value="">Selecionar unidade...</option>
-              {UNITS.map((u) => (
-                <option key={u.key} value={u.key}>{u.emoji} {u.label} (disp.: {formatNumber(military?.[u.key] ?? 0)})</option>
-              ))}
-            </select>
-            <label className="text-white/60 text-sm font-semibold block mb-1.5">Quantidade</label>
-            <div className="flex gap-2 mb-5">
-              <input type="number" min={1} max={military?.[attackUnit] ?? 1} value={attackQty} onChange={(e) => setAttackQty(Number(e.target.value))} className="input-field flex-1 bg-black/40" placeholder="Qtd" />
-              <button onClick={handleAttack} disabled={!attackUnit || submitting} className="bg-red-600 hover:bg-red-500 disabled:opacity-30 text-white font-bold px-6 rounded-xl transition-colors shadow-lg">
-                {submitting ? 'Atacando...' : 'ATACAR'}
-              </button>
-            </div>
-            {feedback && (
-              <p className={`text-sm text-center p-3 rounded-lg font-semibold ${feedback.startsWith('✅') || feedback.startsWith('🏆') ? 'bg-green-500/20 text-green-400 border border-green-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
-                {feedback}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   )
 }
@@ -268,21 +296,61 @@ export default function WarPage() {
 // ═══════════════════════════════════════════════════════════════
 // COMPONENTE DO CARD DE GUERRA
 // ═══════════════════════════════════════════════════════════════
-
 function WarCard({ 
-  war, myCountryId, onAttack, onProposePeace, onAcceptPeace, onRejectPeace, onLeaveWar, onAnnex,
-  enemyProposedPeace, iProposedPeace, peaceLoading, onJoinAttacker, onJoinDefender, joining
+  war, myCountryId, onAttack, onProposePeace, onAcceptPeace, onRejectPeace, onLeaveWar, onResolveWar,
+  peaceLoading
 }: any) {
   
   const [isExpanded, setIsExpanded] = useState(false);
+  const [timeLeft, setTimeLeft] = useState('');
+  const [cooldownLeft, setCooldownLeft] = useState('');
+  const [canAttack, setCanAttack] = useState(true);
 
   const isAttacker = Number(war.attacker_id) === Number(myCountryId);
   const isDefender = Number(war.defender_id) === Number(myCountryId);
-  const isAllyAttacker = war.participants?.some((p: any) => Number(p.country_id) === Number(myCountryId) && p.side === 'attacker');
-  const isAllyDefender = war.participants?.some((p: any) => Number(p.country_id) === Number(myCountryId) && p.side === 'defender');
+  const isAllyAttacker = war.participants?.some((p: any) => Number(p.country_id) === Number(myCountryId) && p.side === 'attacker' && p.role === 'ally');
+  const isAllyDefender = war.participants?.some((p: any) => Number(p.country_id) === Number(myCountryId) && p.side === 'defender' && p.role === 'ally');
   
-  const canAttack = isAttacker || isDefender || isAllyAttacker || isAllyDefender;
-  const canProposePeace = isAttacker || isDefender;
+  const isPrimary = isAttacker || isDefender;
+  const isFighting = isPrimary || isAllyAttacker || isAllyDefender;
+  const isWinner = war.status === 'awaiting_resolution' && Number(war.winner_id) === Number(myCountryId);
+  const isResolving = war.status === 'awaiting_resolution' && !isWinner;
+
+  const myParticipant = war.participants?.find((p: any) => Number(p.country_id) === Number(myCountryId));
+
+  useEffect(() => {
+    if (!war.ends_at || war.status !== 'active') return;
+    const interval = setInterval(() => {
+      const diff = new Date(war.ends_at).getTime() - new Date().getTime();
+      if (diff <= 0) { setTimeLeft('ENCERRANDO...'); clearInterval(interval); return; }
+      const h = Math.floor(diff / (1000 * 60 * 60));
+      const m = Math.floor((diff / 1000 / 60) % 60);
+      const s = Math.floor((diff / 1000) % 60);
+      setTimeLeft(`${h}h ${m}m ${s}s`);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [war.ends_at, war.status]);
+
+  useEffect(() => {
+    if (!myParticipant?.last_attack_at || war.status !== 'active') { setCanAttack(true); setCooldownLeft(''); return; }
+    
+    const interval = setInterval(() => {
+      const nextAttack = new Date(myParticipant.last_attack_at).getTime() + (60 * 60 * 1000);
+      const diff = nextAttack - new Date().getTime();
+      
+      if (diff <= 0) {
+        setCanAttack(true);
+        setCooldownLeft('');
+        clearInterval(interval);
+      } else {
+        setCanAttack(false);
+        const m = Math.floor((diff / 1000 / 60) % 60);
+        const s = Math.floor((diff / 1000) % 60);
+        setCooldownLeft(`${m}m ${s}s`);
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [myParticipant?.last_attack_at, war.status]);
 
   const attDmg = war.damage_to_defender || 0; 
   const defDmg = war.damage_to_attacker || 0; 
@@ -290,188 +358,94 @@ function WarCard({
   const attPct = totalDmg === 0 ? 50 : Math.round((attDmg / totalDmg) * 100);
   const defPct = totalDmg === 0 ? 50 : 100 - attPct;
 
-  const getFlag = (countryData: any) => {
-    if (!countryData?.users) return null;
-    if (Array.isArray(countryData.users)) return countryData.users[0]?.flag_url;
-    return countryData.users.flag_url;
-  };
-
-  const FlagAvatar = ({ country, borderColor, size = 'md' }: { country: any, borderColor: string, size?: 'sm' | 'md' }) => {
-    const flagUrl = getFlag(country);
-    const initials = country?.name ? country.name.substring(0, 2).toUpperCase() : '🌐';
-    
-    const sizeClasses = size === 'sm' ? 'w-7 h-7' : 'w-12 h-12';
-    const textSizeClasses = size === 'sm' ? 'text-[10px]' : 'text-sm';
-    const emojiSizeClasses = size === 'sm' ? 'text-lg' : 'text-2xl';
-    const borderClasses = size === 'sm' ? 'border' : 'border-2';
-
-    return (
-      <div className={`${sizeClasses} rounded-full ${borderClasses} ${borderColor} overflow-hidden bg-black/50 shadow-lg shrink-0 flex items-center justify-center`}>
-        {flagUrl ? (
-          <img src={flagUrl} alt={country?.name || 'Bandeira'} className="w-full h-full object-cover" />
-        ) : country?.flag_emoji ? (
-          <span className={emojiSizeClasses}>{country.flag_emoji}</span>
-        ) : (
-          <span className={`text-white/70 font-bold ${textSizeClasses}`}>{initials}</span>
-        )}
-      </div>
-    )
-  }
-
-  const attParticipants = war.participants || [];
-  const attAllies = attParticipants.filter((p: any) => p.side === 'attacker' && Number(p.country_id) !== Number(war.attacker_id));
-  const defAllies = attParticipants.filter((p: any) => p.side === 'defender' && Number(p.country_id) !== Number(war.defender_id));
-
-  const attAlliesDmg = attAllies.reduce((sum: number, p: any) => sum + (p.damage_dealt || 0), 0);
-  const defAlliesDmg = defAllies.reduce((sum: number, p: any) => sum + (p.damage_dealt || 0), 0);
-
-  const mainAttDmg = Math.max(0, attDmg - attAlliesDmg);
-  const mainDefDmg = Math.max(0, defDmg - defAlliesDmg);
-
+  const regionImage = war.defender_region?.image_url || 'https://images.unsplash.com/photo-1522893272322-72720b5e3e05?q=80&w=1000&auto=format&fit=crop';
+  
   return (
-    <div className="relative bg-[#151526] rounded-2xl overflow-hidden border border-surface-border shadow-2xl transition-all duration-300">
-      <div className="absolute inset-0 bg-gradient-to-b from-[#2a2a4a] to-[#0f0f1a] opacity-80" />
-      <div className="absolute inset-0 bg-black/40" />
-
-      <div className="relative z-10 p-5">
+    <div className={`relative bg-[#151526] rounded-2xl overflow-hidden border shadow-2xl transition-all duration-300 ${isWinner ? 'border-yellow-500/50 shadow-[0_0_30px_rgba(250,204,21,0.15)]' : 'border-surface-border'}`}>
+      
+      <div className="relative h-32 w-full">
+        <img src={regionImage} alt="Região" className="w-full h-full object-cover opacity-60" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#151526] to-transparent" />
         
-        <div className="flex justify-between items-start mb-4">
+        <div className={`absolute top-3 right-3 px-3 py-1.5 rounded-lg text-white font-mono text-xs flex items-center gap-1.5 border backdrop-blur-md ${war.status === 'awaiting_resolution' ? 'bg-yellow-500/20 border-yellow-500/50 text-yellow-400' : 'bg-black/80 border-white/20'}`}>
+          <Clock size={14} className={war.status === 'awaiting_resolution' ? 'text-yellow-400' : 'text-red-400'} /> 
+          {war.status === 'awaiting_resolution' ? 'Aguardando Resolução' : timeLeft || '72:00:00'}
+        </div>
+      </div>
+
+      <div className="relative z-10 px-5 pb-5">
+        
+        <div className="flex justify-between items-start mb-4 -mt-6">
           <div>
-            <span className={`${canAttack ? 'bg-green-500/20 border-green-500/30 text-green-400' : 'bg-red-500/20 border-red-500/30 text-red-400'} border text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded inline-block mb-2`}>
-              {canAttack 
-                ? (isAttacker || isAllyAttacker ? 'Lutando pelo Atacante' : 'Lutando pelo Defensor') 
-                : (war.status === 'active' ? 'Guerra Ativa' : 'Golpe de Estado')}
+            <span className={`${isFighting ? 'bg-red-500/20 border-red-500/30 text-red-400' : 'bg-blue-500/20 border-blue-500/30 text-blue-400'} border text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded inline-block mb-1`}>
+              {isAttacker ? 'Você é o Atacante' : isDefender ? 'Você é o Defensor' : isAllyAttacker ? 'Aliado do Atacante' : isAllyDefender ? 'Aliado do Defensor' : 'Espectador'}
             </span>
-            <h3 className="text-lg font-black text-white flex items-center gap-2 drop-shadow-md">
+            <h3 className="text-xl font-black text-white flex items-center gap-2 drop-shadow-md">
               <MapPin size={18} className="text-emerald-400 shrink-0" />
-              {war.attacker_region?.name || 'Origem'} 
-              <span className="text-white/30 text-xs italic">vs</span> 
-              {war.defender_region?.name || 'Alvo'}
+              Invasão: {war.defender_region?.name || 'Região Alvo'}
             </h3>
-            <p className="text-white/40 text-[10px] uppercase font-semibold mt-1">Terreno: {war.terrain || 'Desconhecido'}</p>
-          </div>
-          <div className="bg-black/60 px-3 py-1.5 rounded-lg text-white/70 text-[10px] font-mono flex items-center gap-1.5 border border-surface-border">
-            <Clock size={12} className="text-white/40" /> Ativa
+            <p className="text-white/50 text-[11px] mt-1">
+              {war.attacker?.name} atacou {war.defender?.name}
+            </p>
           </div>
         </div>
 
         <div className="mb-5">
-          <div className="flex justify-between items-center text-[10px] text-white/40 font-bold uppercase mb-1">
-            <span>Progresso de Dano</span>
-            <span>Meta: 3.000.000</span>
-          </div>
           <div className="w-full h-3 bg-black/50 rounded-full overflow-hidden flex shadow-inner mb-2">
-            <div style={{ width: `${attPct}%` }} className="h-full bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.6)]" />
-            <div style={{ width: `${defPct}%` }} className="h-full bg-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.6)]" />
+            <div style={{ width: `${attPct}%` }} className="h-full bg-red-500" />
+            <div style={{ width: `${defPct}%` }} className="h-full bg-blue-500" />
           </div>
-          <div className="flex justify-between items-center px-1">
-            <div className="flex items-center gap-2">
-              <span className="text-red-400 font-black text-sm">{attPct}%</span>
-              <span className="text-white font-bold text-base">{formatNumber(attDmg)}</span>
-              <span className="text-white/40 text-[10px] uppercase">dano</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-white/40 text-[10px] uppercase">dano</span>
-              <span className="text-white font-bold text-base">{formatNumber(defDmg)}</span>
-              <span className="text-blue-400 font-black text-sm">{defPct}%</span>
-            </div>
+          <div className="flex justify-between items-center px-1 text-xs">
+            <span className="text-red-400 font-bold">{formatNumber(attDmg)} dano</span>
+            <span className="text-blue-400 font-bold">{formatNumber(defDmg)} dano</span>
           </div>
         </div>
 
-        <div className="flex justify-between items-center bg-black/20 rounded-xl p-4 border border-surface-border mb-4">
-          <div className="flex flex-col items-center gap-2 flex-1">
-            <FlagAvatar country={war.attacker} borderColor="border-red-500/50" size="md" />
-            <div className="text-center">
-              <p className="text-white font-bold text-sm leading-tight">{war.attacker?.name}</p>
-              <p className="text-red-400 text-[10px] uppercase font-bold tracking-wider mt-0.5">Atacante</p>
+        <div className="flex justify-between items-center bg-black/30 rounded-xl p-3 border border-surface-border mb-4">
+          <div className="flex flex-col items-center">
+            <div className="w-10 h-10 rounded-full border-2 border-red-500/50 overflow-hidden bg-black/50">
+              {war.attacker?.flag_url ? <img src={war.attacker.flag_url} className="w-full h-full object-cover" /> : <span className="text-xl">{war.attacker?.flag_emoji}</span>}
             </div>
+            <p className="text-white text-[11px] font-bold mt-1">{war.attacker?.name}</p>
           </div>
+          
+          <div className="text-white/30 text-xs font-black italic">VS</div>
 
-          <div className="flex flex-col items-center px-4">
-            <Swords className="text-white/20 mb-1" size={24} />
-            <span className="text-white/30 text-[10px] font-black italic">VS</span>
-          </div>
-
-          <div className="flex flex-col items-center gap-2 flex-1">
-            <FlagAvatar country={war.defender} borderColor="border-blue-500/50" size="md" />
-            <div className="text-center">
-              <p className="text-white font-bold text-sm leading-tight">{war.defender?.name}</p>
-              <p className="text-blue-400 text-[10px] uppercase font-bold tracking-wider mt-0.5">Defensor</p>
+          <div className="flex flex-col items-center">
+            <div className="w-10 h-10 rounded-full border-2 border-blue-500/50 overflow-hidden bg-black/50">
+              {war.defender?.flag_url ? <img src={war.defender.flag_url} className="w-full h-full object-cover" /> : <span className="text-xl">{war.defender?.flag_emoji}</span>}
             </div>
+            <p className="text-white text-[11px] font-bold mt-1">{war.defender?.name}</p>
           </div>
         </div>
 
         <button 
           onClick={() => setIsExpanded(!isExpanded)}
-          className="w-full py-2 flex items-center justify-center gap-2 text-xs font-bold text-white/50 hover:text-white/80 transition-colors bg-white/5 hover:bg-white/10 rounded-lg mb-4"
+          className="w-full py-2 flex items-center justify-center gap-2 text-xs font-bold text-white/50 hover:text-white/80 transition-colors bg-white/5 rounded-lg mb-4"
         >
-          <Users size={14} /> 
-          {isExpanded ? 'Ocultar Aliados' : `Ver Aliados (${war.participants?.length || 0})`}
+          <Users size={14} /> {isExpanded ? 'Ocultar Aliados' : 'Ver Aliados'}
           {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
 
         {isExpanded && (
-          <div className="bg-black/40 rounded-xl p-3 border border-surface-border mb-4 animate-in slide-in-from-top-2 duration-200">
-            <div className="grid grid-cols-2 gap-3">
-              
-              <div className="space-y-3 border-r border-surface-border pr-3">
-                <p className="text-red-400/80 text-[10px] font-bold uppercase mb-1">Forças do Atacante</p>
-                
-                <div className="flex items-center gap-2">
-                  <FlagAvatar country={war.attacker} borderColor="border-red-500/50" size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-white text-[11px] font-bold truncate">
-                      {war.attacker?.name} <span className="text-[9px] text-red-400 font-normal">(Principal)</span>
-                    </p>
-                    <p className="text-green-400/80 text-[10px]">{formatNumber(mainAttDmg)} dano</p>
-                  </div>
-                </div>
-
-                {attAllies.map((ally: any, idx: number) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <FlagAvatar country={ally.country} borderColor="border-red-500/30" size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-white/90 text-[11px] font-semibold truncate">{ally.country?.name}</p>
-                      <p className="text-green-400/80 text-[10px]">{formatNumber(ally.damage_dealt || 0)} dano</p>
-                    </div>
-                  </div>
-                ))}
-                {attAllies.length === 0 && <p className="text-white/20 text-[10px] italic">Sem aliados</p>}
-              </div>
-
-              <div className="space-y-3 pl-1">
-                <p className="text-blue-400/80 text-[10px] font-bold uppercase mb-1">Forças do Defensor</p>
-                
-                <div className="flex items-center gap-2">
-                  <FlagAvatar country={war.defender} borderColor="border-blue-500/50" size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-white text-[11px] font-bold truncate">
-                      {war.defender?.name} <span className="text-[9px] text-blue-400 font-normal">(Principal)</span>
-                    </p>
-                    <p className="text-green-400/80 text-[10px]">{formatNumber(mainDefDmg)} dano</p>
-                  </div>
-                </div>
-
-                {defAllies.map((ally: any, idx: number) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <FlagAvatar country={ally.country} borderColor="border-blue-500/30" size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-white/90 text-[11px] font-semibold truncate">{ally.country?.name}</p>
-                      <p className="text-green-400/80 text-[10px]">{formatNumber(ally.damage_dealt || 0)} dano</p>
-                    </div>
-                  </div>
-                ))}
-                {defAllies.length === 0 && <p className="text-white/20 text-[10px] italic">Sem aliados</p>}
-              </div>
-            </div>
+          <div className="bg-black/40 rounded-xl p-3 border border-surface-border mb-4 text-xs">
+            <p className="text-white/40">Os aliados que estão apoiando esta guerra aparecerão aqui.</p>
           </div>
         )}
 
-        {canAttack ? (
+        {isWinner ? (
+          <button onClick={onResolveWar} className="w-full bg-gradient-to-r from-yellow-600 to-yellow-400 hover:from-yellow-500 hover:to-yellow-300 text-black font-black py-4 rounded-xl shadow-[0_0_20px_rgba(250,204,21,0.4)] animate-pulse flex items-center justify-center gap-2 text-lg">
+            <Trophy size={24} /> ESCOLHER DESTINO DA GUERRA
+          </button>
+        ) : isResolving ? (
+          <div className="text-center bg-yellow-900/20 p-3 rounded-lg border border-yellow-500/20">
+             <p className="text-yellow-400 text-xs font-bold">O vencedor está decidindo o destino da região...</p>
+          </div>
+        ) : isFighting && war.status === 'active' ? (
           <>
-            {canProposePeace && enemyProposedPeace && (
+            {isPrimary && war.pending_peace_from !== null && Number(war.pending_peace_from) !== Number(myCountryId) && (
               <div className="mb-4 bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3 text-center">
-                <p className="text-yellow-400 font-bold text-sm mb-2">🕊️ O inimigo propôs PAZ!</p>
+                <p className="text-yellow-400 font-bold text-sm mb-2">🤝 O inimigo propôs PAZ!</p>
                 <div className="flex gap-2">
                   <button onClick={onAcceptPeace} disabled={peaceLoading} className="flex-1 bg-green-600 text-white text-xs font-bold py-2 rounded-lg">ACEITAR</button>
                   <button onClick={onRejectPeace} disabled={peaceLoading} className="flex-1 bg-red-600 text-white text-xs font-bold py-2 rounded-lg">RECUSAR</button>
@@ -480,38 +454,32 @@ function WarCard({
             )}
             
             <div className="flex gap-3 mt-2">
-              <button onClick={onAttack} className="flex-1 bg-gradient-to-r from-red-700 to-red-500 text-white font-black py-3 rounded-xl shadow-lg flex items-center justify-center gap-2">
-                <Swords size={18} /> Atacar
+              <button 
+                onClick={onAttack} 
+                disabled={!canAttack}
+                className="flex-1 bg-gradient-to-r from-red-700 to-red-500 disabled:opacity-50 disabled:grayscale text-white font-black py-3 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all"
+              >
+                <Swords size={18} /> {canAttack ? 'Atacar' : `Aguarde ${cooldownLeft}`}
               </button>
               
-              {canProposePeace ? (
-                <button onClick={onProposePeace} disabled={iProposedPeace || enemyProposedPeace || peaceLoading} className="flex-1 bg-white/5 border border-surface-border disabled:opacity-30 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2">
-                  <Check size={18} /> {iProposedPeace ? '⏳ Enviado' : enemyProposedPeace ? '⚠️ Responder' : '🕊️ Propor Paz'}
+              {isPrimary ? (
+                <button onClick={onProposePeace} disabled={war.pending_peace_from !== null || peaceLoading} className="flex-1 bg-white/5 border border-surface-border disabled:opacity-30 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2">
+                  <Handshake size={18} /> Propor Paz
                 </button>
               ) : (
-                <button onClick={onLeaveWar} disabled={peaceLoading} className="flex-1 bg-red-900/30 hover:bg-red-900/50 border border-red-500/30 text-red-200 font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2">
-                  <X size={18} /> Sair da Guerra
+                <button onClick={onLeaveWar} disabled={peaceLoading} className="flex-1 bg-red-900/30 hover:bg-red-900/50 border border-red-500/30 text-red-200 font-bold py-3 rounded-xl flex items-center justify-center gap-2">
+                  <ShieldAlert size={18} /> Sair da Guerra
                 </button>
               )}
             </div>
           </>
         ) : (
-          <div className="flex flex-col gap-2 mt-2">
-            <p className="text-white/40 text-[10px] text-center uppercase mb-1 flex items-center justify-center gap-1">
-              <Landmark size={12} /> Requer Aprovação do Parlamento
-            </p>
-            <div className="flex gap-2">
-              <button onClick={onJoinAttacker} disabled={joining} className="flex-1 bg-red-900/40 hover:bg-red-800/60 border border-red-500/30 text-red-200 font-bold py-2.5 rounded-xl text-xs flex flex-col items-center justify-center disabled:opacity-50">
-                <span>Intervir pelo Atacante</span>
-              </button>
-              <button onClick={onJoinDefender} disabled={joining} className="flex-1 bg-blue-900/40 hover:bg-blue-800/60 border border-blue-500/30 text-blue-200 font-bold py-2.5 rounded-xl text-xs flex flex-col items-center justify-center disabled:opacity-50">
-                <span>Intervir pelo Defensor</span>
-              </button>
-            </div>
-          </div>
+           <div className="text-center bg-black/20 p-3 rounded-lg border border-white/5">
+             <p className="text-white/40 text-xs mb-2">Você não participa desta guerra.</p>
+           </div>
         )}
 
       </div>
     </div>
-  )
+  ) 
 }

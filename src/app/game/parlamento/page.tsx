@@ -10,12 +10,9 @@ import { Landmark, Users, Scale, ShieldAlert, FileText, Pencil, X, Check, Loader
 const LAW_EXPLANATIONS: Record<number, string> = {
   1: 'Propõe um acordo de paz para encerrar uma guerra ativa. O outro país precisará aceitar a proposta.',
   2: 'Altera o nome oficial do seu país. Escolha um nome que represente sua nova era.',
-  3: 'Cria uma nova região no seu território. A região herdará o bioma (terreno) da sua capital.',
   4: 'Transfere a capital do seu país para uma das suas regiões existentes.',
   8: 'Declara guerra contra outra nação. Você deve escolher qual das suas regiões enviará as tropas e qual região inimiga será atacada.',
   9: 'Remove as sanções econômicas entre você e outro país, estabelecendo uma relação de livre comércio. (Só disponível se houver sanções ativas).',
-  10: 'Aplica um embargo econômico contra outro país, bloqueando o comércio e prejudicando a economia dele.',
-  11: 'Envia tropas para apoiar um dos lados de uma guerra que já está acontecendo entre outros países.',
   12: 'Transfere uma das suas regiões (e todos os seus edifícios) para o controle de outro país.',
   13: 'Altera a estrutura de governo do seu país (Ex: Democracia, Monarquia, Ditadura, etc).',
   16: 'Liga a máquina de imprimir dinheiro. Adiciona 1 Bilhão à economia do seu país imediatamente.',
@@ -236,7 +233,7 @@ export default function ParliamentPage() {
   const leftSeats = seats.slice(0, half)
   const rightSeats = seats.slice(half)
 
-  const currentForceCost = selectedLaw ? getForceCost(selectedLaw.id) : null
+  const currentForceCost = selectedLaw ? getForceCost() : null
 
   return (
     <div className="flex flex-col gap-6 pb-10 pt-68 max-w-5xl mx-auto w-full px-4">

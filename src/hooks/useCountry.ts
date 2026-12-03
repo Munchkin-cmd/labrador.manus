@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
-import { Database } from '@/types/database'
+import { Database } from '@/lib/database'
 
-// ─── TIPOS ──────────────────────────────────────────────────
 type CountryRow = Database['public']['Tables']['countries']['Row']
+type RegionRow = Database['public']['Tables']['regions']['Row']
 
 export interface Economy {
   id: string
@@ -19,8 +19,6 @@ export interface Economy {
   gold: number
   uranium: number
   energy: number
-  // ✅ CORREÇÃO: population e pollution foram removidos daqui, 
-  // pois agora pertencem à tabela 'regions'
   revenue: number | null
   expenses: number | null
   imports: number | null
@@ -30,7 +28,7 @@ export interface Economy {
   created_at: string
 }
 
-// ✅ RESTAURADO: Tipagem do perfil do usuário
+// ✅ Mantido para compatibilidade com o frontend
 export interface UserProfile {
   flag_url: string | null
   leader_url: string | null
@@ -42,8 +40,9 @@ export interface CountryFull extends CountryRow {}
 export function useCountry() {
   const { country: authCountry } = useAuthStore()
   const [data, setData] = useState<CountryFull | null>(null)
+  const [regions, setRegions] = useState<RegionRow[]>([])
   const [economy, setEconomy] = useState<Economy | null>(null)
-  const [profile, setProfile] = useState<UserProfile | null>(null) // ✅ Agora usa a tipagem
+  const [profile, setProfile] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
   
   const fetchingRef = useRef(false)
@@ -52,6 +51,7 @@ export function useCountry() {
   const fetchCountry = useCallback(async () => {
     if (!authCountry?.id) {
       setData(null)
+      setRegions([])
       setEconomy(null)
       setProfile(null)
       setLoading(false)
@@ -66,21 +66,31 @@ export function useCountry() {
     setLoading(true)
 
     try {
-      const [c, e, u] = await Promise.all([
+      // ✅ MUDANÇA: A query na tabela 'users' foi removida
+      const [c, r, e] = await Promise.all([
         supabase.from('countries').select('*').eq('id', authCountry.id).maybeSingle(),
+        supabase.from('regions').select('*').eq('country_id', authCountry.id).order('name'),
         supabase.from('economy').select('*').eq('country_id', authCountry.id).maybeSingle(),
-        supabase.from('users').select('flag_url, leader_url, banner_urls').eq('country_id', authCountry.id).maybeSingle(),
       ])
 
       if (c.error) throw c.error
+      if (r.error) throw r.error
       if (e.error) throw e.error
-      if (u.error) throw u.error
 
       setData(c.data)
-      setEconomy(e.data as Economy || null)
+      setRegions(r.data || [])
+      setEconomy((e.data as Economy) || null)
       
-      // ✅ Passando os dados do usuário corretamente
-      setProfile(u.data as UserProfile || null) 
+      // ✅ MUDANÇA: O profile agora é montado a partir dos dados do país (c.data)
+      if (c.data) {
+        setProfile({
+          flag_url: c.data.flag_url,
+          leader_url: c.data.leader_url,
+          banner_urls: c.data.banner_urls
+        })
+      } else {
+        setProfile(null)
+      }
       
       lastLoadedIdRef.current = authCountry.id
     } catch (err) {
@@ -96,6 +106,7 @@ export function useCountry() {
       fetchCountry()
     } else if (!authCountry?.id) {
       setData(null)
+      setRegions([])
       setEconomy(null)
       setProfile(null)
       setLoading(false)
@@ -107,5 +118,5 @@ export function useCountry() {
     fetchCountry()
   }, [fetchCountry])
 
-  return { data, economy, profile, loading, refetch }
+  return { data, regions, economy, profile, loading, refetch }
 }

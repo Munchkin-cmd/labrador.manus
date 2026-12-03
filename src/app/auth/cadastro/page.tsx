@@ -16,38 +16,18 @@ const DynamicMap = dynamic(() => import('@/components/DynamicMap'), {
   loading: () => <div className="w-full h-full flex items-center justify-center text-white/50 text-xs">Carregando mapa...</div> 
 })
 
-// Dicionário simples para o mapa (GeoJSON usa inglês)
-const TRANSLATIONS: Record<string, string> = {
-  "Brasil": "Brazil",
-  "Estados Unidos": "United States of America",
-  "Rússia": "Russia",
-  "China": "China",
-  "Argentina": "Argentina",
-  "Canadá": "Canada",
-  "Reino Unido": "United Kingdom",
-  "França": "France",
-  "Alemanha": "Germany",
-  "Japão": "Japan",
-  "Itália": "Italy",
-  "Espanha": "Spain",
-  "Portugal": "Portugal",
-  "México": "Mexico",
-  "Índia": "India",
-  "Austrália": "Australia",
-}
-
 type CountryData = {
   id: number
   name: string
   is_active: boolean
   flag_emoji: string
+  flag_url?: string | null // ✅ Adicionado flag_url na raiz do país
   terrain: string
   language: string
   religion: string
   state_structure: string
-  users?: { flag_url: string | null } | { flag_url: string | null }[] | null
   economy?: { money: number; revenue: number } | null
-  regions?: { population: number }[] | null // ✅ Adicionado regions para calcular a população
+  regions?: { population: number }[] | null 
 }
 
 export default function CadastroPage() {
@@ -67,13 +47,12 @@ export default function CadastroPage() {
 
   useEffect(() => {
     async function fetchCountries() {
-      // ✅ CORREÇÃO: Removido 'population' da economy e adicionado 'regions ( population )'
+      // ✅ CORREÇÃO: Removido o relacionamento com users. Adicionado flag_url direto.
       const { data, error } = await supabase
         .from('countries')
         .select(`
-          id, name, is_active, flag_emoji, terrain, language, religion, state_structure,
+          id, name, is_active, flag_emoji, flag_url, terrain, language, religion, state_structure,
           economy ( money, revenue ),
-          users ( flag_url ),
           regions ( population )
         `)
         .order('name', { ascending: true })
@@ -94,6 +73,7 @@ export default function CadastroPage() {
     setLoading(true)
     setError('')
 
+    // ✅ O trigger handle_new_user no banco vai ler esses metadados e ativar o país
     const { error: authError } = await supabase.auth.signUp({
       email,
       password,
@@ -112,12 +92,10 @@ export default function CadastroPage() {
     router.push('/auth/login?cadastro=sucesso')
   }
 
+  // ✅ CORREÇÃO: Agora pega a flag_url direto do country
   const getFlagDisplay = (country: CountryData) => {
-    if (country.is_active && country.users) {
-      const userData = Array.isArray(country.users) ? country.users[0] : country.users;
-      if (userData?.flag_url) {
-        return <img src={userData.flag_url} alt={country.name} className="w-full h-full object-cover" />
-      }
+    if (country.flag_url) {
+      return <img src={country.flag_url} alt={country.name} className="w-full h-full object-cover" />
     }
     return <span className="text-3xl">{country.flag_emoji || '🌐'}</span>
   }
@@ -130,11 +108,7 @@ export default function CadastroPage() {
     return num.toString()
   }
 
-  // ✅ Calcula a população total do país selecionado (soma das regiões)
   const selectedCountryPop = selectedCountry?.regions?.reduce((acc, r) => acc + (r.population || 0), 0) || 0
-
-  // Pega o nome em inglês para mandar pro mapa
-  const mapFocusName = selectedCountry ? (TRANSLATIONS[selectedCountry.name] || selectedCountry.name) : null
 
   return (
     <div className="min-h-screen bg-[#0a0f18] flex flex-col pt-8 pb-8">
@@ -247,9 +221,9 @@ export default function CadastroPage() {
           {/* LADO DIREITO: Mapa e Detalhes */}
           <div className="w-full lg:w-8/12 flex flex-col gap-4 h-full">
             
-            {/* Mapa */}
+            {/* Mapa - ✅ REMOVIDO focusCountryName */}
             <div className="w-full h-64 shrink-0 bg-surface-card border border-surface-border rounded-2xl overflow-hidden shadow-2xl relative z-0">
-               <DynamicMap focusCountryName={mapFocusName} />
+               <DynamicMap />
             </div>
 
             {/* Informações e Confirmação */}
@@ -270,7 +244,6 @@ export default function CadastroPage() {
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-                    {/* ✅ Passando a população calculada via regions */}
                     <StatBox icon={<Users size={14}/>} label="População" value={formatNumber(selectedCountryPop)} />
                     <StatBox icon={<Coins size={14}/>} label="Tesouro" value={formatNumber(selectedCountry.economy?.money)} />
                     <StatBox icon={<TrendingUp size={14}/>} label="Receita" value={formatNumber(selectedCountry.economy?.revenue)} />

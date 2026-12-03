@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
-import { Database } from '@/types/database'
+import { Database } from '@/lib/database'
 
 // ─── TIPOS DERIVADOS DO BANCO ──────────────────────────────
 type ArticleRow = Database['public']['Tables']['articles']['Row']
