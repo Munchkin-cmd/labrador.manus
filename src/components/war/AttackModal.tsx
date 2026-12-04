@@ -107,14 +107,18 @@ export function AttackModal({ warId, countryId, originRegionId, targetRegionId, 
       p_items: itemsPayload
     });
 
+    // ✅ CORREÇÃO: Tipando a resposta da RPC para o TypeScript parar de reclamar
+    const result = data as { success: boolean; error?: string; damage?: number } | null;
+
     if (rpcError) {
       setError(rpcError.message);
-    } else if (!data.success) {
-      setError(data.error);
+    } else if (!result || !result.success) {
+      setError(result?.error || 'Erro desconhecido ao enviar ataque.');
     } else {
       onSuccess();
       onClose();
     }
+    
     setSubmitting(false);
   }
 
@@ -135,7 +139,7 @@ export function AttackModal({ warId, countryId, originRegionId, targetRegionId, 
         </div>
 
         {/* Corpo do Modal */}
-        <div className="p-6 overflow-y-auto max-h-[70vh]">
+        <div className="p-6 overflow-y-auto max-h-[70vh] custom-scrollbar">
           {error && (
             <div className="mb-4 bg-red-900/50 border border-red-700 text-red-200 p-3 rounded-lg text-sm flex items-center gap-2">
               <ShieldAlert size={16} /> {error}
