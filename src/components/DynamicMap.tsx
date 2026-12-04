@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { GeoJSON, MapContainer, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
@@ -79,8 +79,8 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const [selectedKey, setSelectedKey] = useState<string | null>(null)
-  const [selectedRegion, setSelectedRegion] = useState<GeoProperties | null>(null)
+  const geoJsonRef = useRef<L.GeoJSON | null>(null)
+  const selectedLayerRef = useRef<L.Layer | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -170,9 +170,8 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
   const onEachFeature = (feature: MapFeature, layer: L.Layer) => {
     const properties = (feature.properties ?? {}) as GeoProperties
 
-    layer.on({
-      click: () => {
-        const regionKey = `${properties.shapeGroup ?? 'DISPUTED'}:${properties.shapeID ?? properties.shapeName ?? 'unknown'}`
+      layer.on({
+        click: () => {
         const shapeGroup = String(properties.shapeGroup ?? '').toUpperCase()
         const country = countryVisuals[shapeGroup]
         const databaseMapKey = properties.shapeID
@@ -180,8 +179,19 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
           : `DISPUTED:${String(properties.shapeName ?? 'sem-nome').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
         const territory = territoryVisualsByMapKey[databaseMapKey]
         const regionId = regionIdsByMapKey[databaseMapKey] ?? null
-        setSelectedKey(regionKey)
-        setSelectedRegion(properties)
+        if (selectedLayerRef.current && geoJsonRef.current) {
+          geoJsonRef.current.resetStyle(selectedLayerRef.current)
+        }
+        if (layer instanceof L.Path) {
+          layer.setStyle({
+            color: '#f8fafc',
+            weight: 2.2,
+            opacity: 1,
+            fillColor: '#ffffff',
+            fillOpacity: 1,
+          })
+          selectedLayerRef.current = layer
+        }
         onRegionClick?.(
           properties.shapeName || 'Região sem nome',
           country?.name || territory?.name || 'Território disputado',
@@ -204,7 +214,8 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
         style={{ height: '100%', width: '100%', background: '#0b4f71' }}
       >
         <GeoJSON
-          key={`${mapData.features.length}-${normalizedSearch}-${selectedKey ?? 'none'}`}
+          ref={geoJsonRef}
+          key={`${mapData.features.length}-${normalizedSearch}-${Object.keys(countryVisuals).length}-${Object.keys(territoryVisualsByMapKey).length}`}
           data={mapData}
           onEachFeature={onEachFeature}
           style={(feature) => {
@@ -214,16 +225,14 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
               ? `ADM1:${properties.shapeID}`
               : `DISPUTED:${String(properties.shapeName ?? 'sem-nome').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
             const country = countryVisuals[code] || territoryVisualsByMapKey[databaseMapKey]
-            const regionKey = `${code || 'DISPUTED'}:${properties.shapeID ?? properties.shapeName ?? 'unknown'}`
-            const isSelected = selectedKey === regionKey
             const isPermanentWhite = isAntarctica(properties)
             const isVisible = (!filterActive || filteredCodes.includes(code))
               && (!externalFilterActive || externalFilterCodes.has(code))
 
-            if (isPermanentWhite || isSelected) {
+            if (isPermanentWhite) {
               return {
-                color: isSelected ? '#f8fafc' : '#cbd5e1',
-                weight: isSelected ? 2.2 : 1,
+                color: '#cbd5e1',
+                weight: 1,
                 opacity: 1,
                 fillColor: '#ffffff',
                 fillOpacity: 1,

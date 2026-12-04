@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
 
 export interface WorldStats {
@@ -13,50 +13,57 @@ export interface WorldStats {
 export function useWorldStats() {
   const [stats, setStats] = useState<WorldStats | null>(null)
   const [loading, setLoading] = useState(true)
-  const fetchingRef = useRef(false)
-
-  const fetchStats = useCallback(async () => {
-    if (fetchingRef.current) return
-    fetchingRef.current = true
-    setLoading(true)
-
-    try {
-      // ✅ CORREÇÃO: Buscando 'population' da tabela 'regions' e apenas 'money' da 'economy'
-      const [countries, regions, buildings, economy] = await Promise.all([
-        supabase.from('countries').select('id, is_active'),
-        supabase.from('regions').select('id, population'), 
-        supabase.from('buildings').select('quantity, is_active, is_built'),
-        supabase.from('economy').select('money'),
-      ])
-
-      const totalBuildings = (buildings.data ?? []).reduce((sum, b) => {
-        return sum + (Number(b.quantity) || 0) 
-      }, 0)
-
-      const totalMoney = (economy.data ?? []).reduce((s, e) => s + (Number(e.money) || 0), 0)
-      
-      // ✅ CORREÇÃO: Somando a população a partir da tabela de regiões
-      const totalPop = (regions.data ?? []).reduce((s, r: any) => s + (Number(r.population) || 0), 0)
-
-      setStats({
-        total_countries:  (countries.data ?? []).length,
-        active_countries: (countries.data ?? []).filter(c => c.is_active).length,
-        total_regions:    (regions.data ?? []).length, 
-        total_buildings:  totalBuildings,
-        total_money:      totalMoney,
-        total_population: totalPop,
-      })
-    } catch (err) {
-      console.error('Erro ao buscar estatísticas mundiais:', err)
-    } finally {
-      setLoading(false)
-      fetchingRef.current = false
-    }
-  }, [])
 
   useEffect(() => {
+    async function fetchStats() {
+      try {
+        // ✅ CORREÇÃO 1: Conta os países sem baixar as linhas
+        const { count: totalCountries } = await supabase
+          .from('countries')
+          .select('*', { count: 'exact', head: true })
+
+        // ✅ Conta os países ativos
+        const { count: activeCountries } = await supabase
+          .from('countries')
+          .select('*', { count: 'exact', head: true })
+          .eq('is_active', true)
+
+        // ✅ CORREÇÃO 2: Conta as regiões (Aqui estava o bug do 1000)
+        const { count: totalRegions } = await supabase
+          .from('regions')
+          .select('*', { count: 'exact', head: true })
+
+        // ✅ Conta os prédios
+        const { count: totalBuildings } = await supabase
+          .from('buildings')
+          .select('*', { count: 'exact', head: true })
+          .eq('is_built', true)
+
+        // Para o dinheiro e população, ainda precisamos somar as linhas.
+        // Como economy tem no máximo 82 linhas (1 por país), não estoura o limite.
+        const { data: economyData } = await supabase.from('economy').select('money')
+        const totalMoney = economyData?.reduce((acc, e) => acc + (e.money || 0), 0) || 0
+
+        const { data: regionsData } = await supabase.from('regions').select('population')
+        const totalPopulation = regionsData?.reduce((acc, r) => acc + (r.population || 0), 0) || 0
+
+        setStats({
+          total_countries: totalCountries || 0,
+          active_countries: activeCountries || 0,
+          total_regions: totalRegions || 0,
+          total_buildings: totalBuildings || 0,
+          total_money: totalMoney,
+          total_population: totalPopulation
+        })
+      } catch (err) {
+        console.error('Erro ao buscar estatísticas:', err)
+      } finally {
+        setLoading(false)
+      }
+    }
+
     fetchStats()
-  }, [fetchStats])
+  }, [])
 
   return { stats, loading }
 }

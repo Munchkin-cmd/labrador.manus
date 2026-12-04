@@ -41,6 +41,10 @@ export default function ParliamentPage() {
   const [showHistoryModal, setShowHistoryModal] = useState(false)
   const [selectedLaw, setSelectedLaw] = useState<LawCatalog | null>(null)
   const [proposingLawId, setProposingLawId] = useState<number | null>(null)
+
+  // ✅ Histórico de eleições (tabela parliament_elections)
+  const [elections, setElections] = useState<any[]>([])
+  const [loadingHistory, setLoadingHistory] = useState(false)
   
   // Estados para preenchimento do formulário da lei
   const [lawTarget, setLawTarget] = useState<any>({})
@@ -108,6 +112,25 @@ export default function ParliamentPage() {
       setOppositionName((parliament as any).opposition_name || 'Oposição')
     }
   }, [parliament])
+
+  // ✅ Carrega o histórico de eleições ao abrir o modal
+  // (recarrega também quando uma nova eleição acontece)
+  useEffect(() => {
+    async function fetchHistory() {
+      if (!country?.id || !showHistoryModal) return
+      setLoadingHistory(true)
+      const { data, error } = await supabase
+        .from('parliament_elections')
+        .select('*')
+        .eq('country_id', country.id)
+        .order('held_at', { ascending: false })
+        .limit(30)
+      if (error) console.error('Erro ao carregar histórico:', error)
+      setElections(data || [])
+      setLoadingHistory(false)
+    }
+    fetchHistory()
+  }, [showHistoryModal, country?.id, parliament?.last_election_at])
 
   // ⏱️ Lógica do Timer de Eleição (6 HORAS)
   useEffect(() => {
@@ -585,7 +608,7 @@ export default function ParliamentPage() {
         </div>
       )}
 
-      {/* ✅ MODAL: HISTÓRICO DE ELEIÇÕES */}
+      {/* ✅ MODAL: HISTÓRICO DE ELEIÇÕES (dados reais de parliament_elections) */}
       {showHistoryModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-md flex flex-col shadow-2xl">
@@ -599,29 +622,35 @@ export default function ParliamentPage() {
             </div>
             
             <div className="p-4 flex flex-col gap-3 custom-scrollbar max-h-[60vh] overflow-y-auto">
-              {/* Aqui você pode mapear um array real se criar a tabela no futuro */}
-              <div className="bg-black/30 border border-surface-border rounded-lg p-3 flex flex-col gap-2">
-                <div className="flex justify-between text-[10px] text-white/40 font-mono uppercase">
-                  <span>{parliament?.last_election_at ? new Date(parliament.last_election_at).toLocaleDateString() : 'Data Desconhecida'}</span>
-                  <span className="text-primary">{parliament?.election_type === 'random' ? 'Aleatória' : 'Normal'}</span>
+              {loadingHistory ? (
+                <div className="flex justify-center py-6">
+                  <Loader2 size={20} className="animate-spin text-primary" />
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-green-400 text-xs font-bold">{coalitionName}: {coalition}</span>
-                  <span className="text-red-400 text-xs font-bold">{oppositionName}: {opposition}</span>
-                </div>
-                <p className="text-[9px] text-white/30 text-center mt-1 italic">Última eleição registrada.</p>
-              </div>
-
-              <div className="bg-black/10 border border-surface-border/50 rounded-lg p-3 opacity-50 flex flex-col gap-2">
-                <div className="flex justify-between text-[10px] text-white/40 font-mono uppercase">
-                  <span>Há 3 dias</span>
-                  <span className="text-white/40">Normal</span>
-                </div>
-                <div className="flex justify-between items-center text-white/40">
-                  <span className="text-xs font-bold">{coalitionName}: {Math.max(0, coalition - 5)}</span>
-                  <span className="text-xs font-bold">{oppositionName}: {Math.min(total, opposition + 5)}</span>
-                </div>
-              </div>
+              ) : elections.length === 0 ? (
+                <p className="text-white/40 text-xs text-center py-6">Nenhuma eleição registrada ainda.</p>
+              ) : (
+                elections.map((e, i) => (
+                  <div
+                    key={e.id}
+                    className={`bg-black/30 border rounded-lg p-3 flex flex-col gap-2 ${i === 0 ? 'border-primary/40' : 'border-surface-border'}`}
+                  >
+                    <div className="flex justify-between text-[10px] text-white/40 font-mono uppercase">
+                      <span>
+                        {new Date(e.held_at).toLocaleString('pt-BR', {
+                          day: '2-digit', month: '2-digit', year: 'numeric',
+                          hour: '2-digit', minute: '2-digit',
+                        })}
+                      </span>
+                      <span className="text-primary">{e.election_type === 'random' ? 'Aleatória' : 'Normal'}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-green-400 text-xs font-bold">{e.coalition_name || 'Coalizão'}: {e.coalition_seats}</span>
+                      <span className="text-red-400 text-xs font-bold">{e.opposition_name || 'Oposição'}: {e.opposition_seats}</span>
+                    </div>
+                    {i === 0 && <p className="text-[9px] text-primary/60 text-center italic">Eleição atual</p>}
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

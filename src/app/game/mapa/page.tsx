@@ -320,7 +320,16 @@ export default function MapaTestPage() {
         
         {/* BOTÃO DE FILTRO */}
         <button 
-          onClick={() => setIsMenuOpen(!isMenuOpen)}
+          onClick={() => setIsMenuOpen((open) => {
+            const nextOpen = !open
+            if (nextOpen) {
+              setSelected(null)
+              setSelectedRegion('Selecione uma região')
+              setSelectedRegionId(null)
+              setSelectedRegionImage(null)
+            }
+            return nextOpen
+          })}
           className={`absolute top-1/2 -translate-y-1/2 right-0 translate-x-full z-50 py-4 px-1.5 border border-l-0 rounded-r-lg shadow-[4px_0_15px_rgba(0,0,0,0.3)] flex flex-col items-center gap-2 transition-colors duration-300 ${isMenuOpen ? 'bg-primary border-primary text-white' : 'bg-surface-card border-surface-border text-white hover:bg-surface-input'}`}
         >
           <Filter size={18} />
@@ -448,6 +457,7 @@ export default function MapaTestPage() {
       </div>
 
       {/* CABEÇALHO DE ESTADO E REGIÃO */}
+      {!isMenuOpen && (
       <header className="pointer-events-none absolute left-1/2 top-4 z-[1000] flex w-[min(720px,calc(100%-2rem))] -translate-x-1/2 items-center gap-5 rounded-2xl border border-white/10 bg-black/75 px-5 py-3 text-white shadow-2xl backdrop-blur-xl">
         <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary/70 bg-surface-input text-2xl shadow-[0_0_20px_rgba(59,130,246,0.25)]">
           {selectedUser?.flag_url ? (
@@ -495,6 +505,7 @@ export default function MapaTestPage() {
           </div>
         </div>
       </header>
+      )}
 
       {/* BOTÃO VOLTAR */}
       <div className="absolute top-4 right-4 z-[1000]">

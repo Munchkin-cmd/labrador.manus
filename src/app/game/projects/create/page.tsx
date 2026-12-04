@@ -2,56 +2,76 @@
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase/client'; 
-import { Image as ImageIcon, ArrowLeft, Save } from 'lucide-react';
+import { Image as ImageIcon, ArrowLeft, Save, Scale } from 'lucide-react';
 import { useRouter } from 'next/navigation'; 
 
+// Os 10 recursos reais do seu jogo
 const RECURSOS = ['money', 'food', 'gold', 'iron', 'oil', 'wood', 'uranium', 'coal', 'steel', 'energy'];
+
+// Os Eixos Ideológicos
+const IDEOLOGY_AXES = [
+  { key: 'structure', label: 'Estrutura', left: 'Unitário', right: 'Federal' },
+  { key: 'representation', label: 'Representação', left: 'Autoritarismo', right: 'Democracia' },
+  { key: 'power', label: 'Poder', left: 'Liberdade', right: 'Segurança' },
+  { key: 'immigration', label: 'Imigração', left: 'Assimilação', right: 'Multicultural' },
+  { key: 'diplomacy', label: 'Diplomacia', left: 'Pacifista', right: 'Militarista' },
+  { key: 'intervention', label: 'Intervenção', left: 'Nacionalista', right: 'Imperialista' },
+  { key: 'economy', label: 'Economia', left: 'Público', right: 'Privado' },
+  { key: 'control', label: 'Controle', left: 'Planejamento', right: 'Livre Mercado' },
+  { key: 'religion', label: 'Religião', left: 'Secular', right: 'Religioso' },
+  { key: 'moral', label: 'Moral', left: 'Progressista', right: 'Conservador' },
+  { key: 'technology', label: 'Tecnologia', left: 'Biologia', right: 'Tecnologia' },
+];
 
 export default function CreatePolicyPage() {
   const router = useRouter();
   
   const [userCountryId, setUserCountryId] = useState<number | null>(null);
-  const [edificios, setEdificios] = useState<{ type: string, name: string }[]>([]);
-
-  const [activeTab, setActiveTab] = useState<'costs' | 'results'>('costs');
+  const [existingPolicies, setExistingPolicies] = useState<{ id: string, title: string }[]>([]);
+  
+  const [activeTab, setActiveTab] = useState<'costs' | 'results' | 'ideology'>('costs');
   const [loading, setLoading] = useState(false);
   
+  // Info Básica
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [context, setContext] = useState('');
+  const [description, setDescription] = useState(''); // Banner
+  const [context, setContext] = useState(''); // Card
+  const [policyType, setPolicyType] = useState('governo');
 
+  // Custos
   const [hasResourceCost, setHasResourceCost] = useState(false);
   const [resourceCosts, setResourceCosts] = useState<Record<string, number>>({});
-  const [hasBuildingCost, setHasBuildingCost] = useState(false);
-  const [buildingCost, setBuildingCost] = useState<string>('');
 
-  const [hasResourceResult, setHasResourceResult] = useState(false);
-  const [resourceResults, setResourceResults] = useState<Record<string, number>>({});
-  const [hasBuildingResult, setHasBuildingResult] = useState(false);
-  const [buildingResultType, setBuildingResultType] = useState<'unique' | 'per_turn'>('unique');
-  const [buildingResult, setBuildingResult] = useState<string>('');
-  const [hasFactoryModifier, setHasFactoryModifier] = useState(false);
-  const [factoryModifiers, setFactoryModifiers] = useState<Record<string, number>>({});
+  // Resultados (Vantagens)
+  const [hasOneTimeResources, setHasOneTimeResources] = useState(false);
+  const [oneTimeResources, setOneTimeResources] = useState<Record<string, number>>({});
+  
+  const [hasPerTurnResources, setHasPerTurnResources] = useState(false);
+  const [perTurnResources, setPerTurnResources] = useState<Record<string, number>>({});
+  
+  const [hasIndicators, setHasIndicators] = useState(false);
+  const [indicators, setIndicators] = useState({ 
+    inflation: 0, idh: 0, pollution: 0, pop_growth: 0, diseases: 0 
+  });
+  
+  const [cancelsPolicyId, setCancelsPolicyId] = useState('');
+
+  // Perfil Ideológico (Inicializa todos em 0)
+  const [ideologyShift, setIdeologyShift] = useState<Record<string, number>>(
+    IDEOLOGY_AXES.reduce((acc, axis) => ({ ...acc, [axis.key]: 0 }), {})
+  );
 
   useEffect(() => {
     async function init() {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const { data: userData } = await supabase
-          .from('users')
-          .select('country_id')
-          .eq('user_id', user.id)
-          .single();
+        const { data: userData } = await supabase.from('users').select('country_id').eq('user_id', user.id).single();
         if (userData?.country_id) setUserCountryId(userData.country_id);
       }
-
-      const { data: buildingsData } = await supabase
-        .from('building_catalog')
-        .select('type, name');
-      
-      if (buildingsData) setEdificios(buildingsData);
+      const { data: policiesData } = await supabase.from('policies').select('id, title').eq('status', 'active');
+      if (policiesData) setExistingPolicies(policiesData);
     }
     init();
   }, []);
@@ -65,45 +85,29 @@ export default function CreatePolicyPage() {
   };
 
   async function handleSubmit() {
-    if (!userCountryId) {
-      alert('Você precisa assumir um país antes de enviar uma política.');
-      return;
-    }
-
-    if (!title || !description || !context) {
-      alert('Por favor, preencha título, descrição e contexto.');
-      return;
-    }
+    if (!userCountryId) return alert('Você precisa assumir um país.');
+    if (!title || !description || !context) return alert('Preencha título, descrição e contexto.');
 
     setLoading(true);
 
     try {
       let finalImageUrl = '';
-
       if (imageFile) {
         const fileExt = imageFile.name.split('.').pop();
         const fileName = `${userCountryId}-${Date.now()}.${fileExt}`;
-        const { data: uploadData, error: uploadError } = await supabase.storage
-          .from('newspapers') 
-          .upload(fileName, imageFile);
-
-        if (uploadError) throw new Error('Erro ao fazer upload da imagem.');
-        if (!uploadData) throw new Error('Falha ao obter dados do upload.');
-
+        const { data: uploadData, error: uploadError } = await supabase.storage.from('newspapers').upload(fileName, imageFile);
+        if (uploadError) throw new Error('Erro no upload da imagem.');
         const { data: urlData } = supabase.storage.from('newspapers').getPublicUrl(uploadData.path);
         finalImageUrl = urlData.publicUrl;
       }
 
       const effectsJson = {
-        context: context,
-        costs: {
-          resources: hasResourceCost ? resourceCosts : {},
-          building: hasBuildingCost && buildingCost ? buildingCost : null,
-        },
+        costs: { resources: hasResourceCost ? resourceCosts : {} },
         results: {
-          resources: hasResourceResult ? resourceResults : {},
-          building: hasBuildingResult && buildingResult ? { type: buildingResultType, name: buildingResult } : null,
-          factory_bonuses: hasFactoryModifier ? factoryModifiers : {},
+          one_time_resources: hasOneTimeResources ? oneTimeResources : {},
+          per_turn_resources: hasPerTurnResources ? perTurnResources : {},
+          indicators: hasIndicators ? indicators : null,
+          cancels_policy_id: cancelsPolicyId || null,
         }
       };
 
@@ -111,201 +115,254 @@ export default function CreatePolicyPage() {
         p_author_country_id: userCountryId,
         p_title: title,
         p_description: description, 
+        p_context: context,
         p_image_url: finalImageUrl,
         p_cost_money: resourceCosts['money'] || 0,
-        p_effects: effectsJson
+        p_effects: effectsJson,
+        p_type: policyType,
+        p_ideology: ideologyShift // ✅ Enviando os eixos ideológicos
       });
 
       if (error) throw new Error(error.message);
 
-      // --- TYPE GUARD CORRETO (SEM USAR any ou as) ---
-      // O Supabase tipa o retorno da RPC como Json (que pode ser string, number, etc).
-      // Aqui validamos em tempo de execução se o dado é o objeto que esperamos.
       let isSuccess = false;
-      let errorMessage = 'Erro desconhecido ao processar a solicitação.';
-
+      let errorMessage = 'Erro desconhecido.';
       if (data && typeof data === 'object' && !Array.isArray(data)) {
-        if (data.success === true) {
-          isSuccess = true;
-        } else if (typeof data.error === 'string') {
-          errorMessage = data.error;
-        }
+        if (data.success === true) isSuccess = true;
+        else if (typeof data.error === 'string') errorMessage = data.error;
       }
+      if (!isSuccess) throw new Error(errorMessage);
 
-      if (!isSuccess) {
-        throw new Error(errorMessage);
-      }
-      // ------------------------------------------------
-
-      alert('Política enviada para aprovação com sucesso!');
+      alert('Política enviada para aprovação!');
       router.push('/game/projects'); 
 
     } catch (err: unknown) {
-      // Tratamento de erro seguro sem usar any
-      if (err instanceof Error) {
-        alert(err.message);
-      } else {
-        alert('Ocorreu um erro inesperado.');
-      }
+      alert(err instanceof Error ? err.message : 'Erro inesperado.');
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 pb-12">
-      <div className="relative w-full h-64 bg-slate-800 border-b border-slate-700 group">
+    <div className="min-h-screen bg-[#0a0f18] text-slate-100 pb-12">
+      
+      {/* BANNER */}
+      <div className="relative w-full h-72 bg-slate-800 border-b border-slate-700 group">
         {imagePreview ? (
-          <img src={imagePreview} alt="Banner" className="w-full h-full object-cover opacity-80" />
+          <img src={imagePreview} alt="Banner" className="w-full h-full object-cover opacity-60" />
         ) : (
           <div className="flex items-center justify-center h-full text-slate-600">
-            <ImageIcon size={48} />
+            <ImageIcon size={64} className="opacity-20" />
           </div>
         )}
         
-        <div className="absolute top-4 right-4">
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] to-transparent" />
+
+        <div className="absolute top-4 right-4 z-20">
           <label className="cursor-pointer bg-slate-900/80 hover:bg-slate-900 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 border border-slate-600 backdrop-blur-sm transition">
-            Alterar Foto
-            <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
+            Alterar Imagem <input type="file" accept="image/*" className="hidden" onChange={handleImageChange} />
           </label>
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-6 -mt-16 relative z-10">
-        <div className="bg-slate-800 rounded-xl p-8 shadow-2xl border border-slate-700">
+      {/* CONTAINER DO FORMULÁRIO */}
+      <div className="max-w-4xl mx-auto px-4 -mt-24 relative z-10">
+        <div className="bg-[#151526] rounded-2xl p-6 sm:p-8 shadow-2xl border border-slate-700">
           
-          <button onClick={() => router.back()} className="flex items-center text-slate-400 hover:text-white mb-6 transition">
-            <ArrowLeft size={18} className="mr-2" /> Voltar
+          <button onClick={() => router.back()} className="flex items-center text-slate-400 hover:text-white mb-6 transition text-sm font-bold uppercase tracking-widest">
+            <ArrowLeft size={16} className="mr-2" /> Voltar
           </button>
 
-          <h1 className="text-2xl font-bold mb-6 text-white">Solicitar Nova Política</h1>
+          <h1 className="text-2xl font-black mb-6 text-white uppercase tracking-wider">Solicitar Nova Política</h1>
 
-          <div className="space-y-5">
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1">Título da Política</label>
-              <input type="text" value={title} onChange={e => setTitle(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Ex: Programa de Incentivo à Indústria" />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Título da Política</label>
+              <input type="text" value={title} onChange={e => setTitle(e.target.value)} className="w-full bg-[#0a0f18] border border-slate-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-primary outline-none" placeholder="Ex: Eleições Livres" />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1">Descrição Longa (O que é a política?)</label>
-              <textarea value={description} onChange={e => setDescription(e.target.value)} rows={3} className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Explique detalhadamente os objetivos desta política..." />
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Descrição do Banner (Longa)</label>
+              <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} className="w-full bg-[#0a0f18] border border-slate-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-primary outline-none" placeholder="O país realiza eleições livres e democráticas..." />
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1">Contexto (Texto que aparece no Card)</label>
-              <input type="text" value={context} onChange={e => setContext(e.target.value)} className="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Um resumo curto e direto do efeito." maxLength={150} />
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Contexto do Card (Curto)</label>
+              <input type="text" value={context} onChange={e => setContext(e.target.value)} className="w-full bg-[#0a0f18] border border-slate-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-primary outline-none" placeholder="Democracia e liberdades civis." maxLength={100} />
+            </div>
+
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Categoria</label>
+              <select value={policyType} onChange={e => setPolicyType(e.target.value)} className="w-full bg-[#0a0f18] border border-slate-700 rounded-lg p-3 text-white focus:ring-2 focus:ring-primary outline-none">
+                <option value="governo">Governo</option>
+                <option value="sociedade">Sociedade</option>
+                <option value="economia">Economia</option>
+                <option value="lei_ordem">Lei e Ordem</option>
+                <option value="internacional">Internacional</option>
+              </select>
             </div>
           </div>
 
+          {/* ABAS */}
           <div className="mt-8">
-            <div className="flex border-b border-slate-700">
-              <button onClick={() => setActiveTab('costs')} className={`px-6 py-3 font-semibold transition-colors ${activeTab === 'costs' ? 'text-blue-400 border-b-2 border-blue-400' : 'text-slate-400 hover:text-slate-200'}`}>
-                Custos
-              </button>
-              <button onClick={() => setActiveTab('results')} className={`px-6 py-3 font-semibold transition-colors ${activeTab === 'results' ? 'text-blue-400 border-b-2 border-blue-400' : 'text-slate-400 hover:text-slate-200'}`}>
-                Resultados
-              </button>
+            <div className="flex border-b border-slate-700 overflow-x-auto custom-scrollbar">
+              <button onClick={() => setActiveTab('costs')} className={`px-6 py-3 font-bold uppercase tracking-wider text-xs whitespace-nowrap transition-colors ${activeTab === 'costs' ? 'text-primary border-b-2 border-primary' : 'text-slate-400 hover:text-slate-200'}`}>Custos</button>
+              <button onClick={() => setActiveTab('results')} className={`px-6 py-3 font-bold uppercase tracking-wider text-xs whitespace-nowrap transition-colors ${activeTab === 'results' ? 'text-primary border-b-2 border-primary' : 'text-slate-400 hover:text-slate-200'}`}>Resultados</button>
+              <button onClick={() => setActiveTab('ideology')} className={`px-6 py-3 font-bold uppercase tracking-wider text-xs whitespace-nowrap transition-colors ${activeTab === 'ideology' ? 'text-primary border-b-2 border-primary' : 'text-slate-400 hover:text-slate-200'}`}>Perfil Ideológico</button>
             </div>
 
             <div className="py-6">
+              
+              {/* ABA CUSTOS */}
               {activeTab === 'costs' && (
                 <div className="space-y-6">
-                  <div className="bg-slate-900/50 p-4 rounded-lg border border-slate-700">
+                  <div className="bg-[#0a0f18] p-5 rounded-xl border border-slate-700">
                     <label className="flex items-center gap-3 cursor-pointer">
-                      <input type="checkbox" checked={hasResourceCost} onChange={e => setHasResourceCost(e.target.checked)} className="w-5 h-5 accent-blue-500" />
-                      <span className="font-medium text-white">Custo em Recursos</span>
+                      <input type="checkbox" checked={hasResourceCost} onChange={e => setHasResourceCost(e.target.checked)} className="w-5 h-5 accent-primary" />
+                      <span className="font-bold text-sm text-white">Custo para Adquirir (Único)</span>
                     </label>
                     {hasResourceCost && (
-                      <div className="mt-4 grid grid-cols-2 gap-4">
+                      <div className="mt-4 grid grid-cols-2 md:grid-cols-5 gap-4">
                         {RECURSOS.map(res => (
                           <div key={res} className="flex flex-col">
-                            <label className="text-xs text-slate-400 uppercase mb-1">{res}</label>
-                            <input type="number" min="0" placeholder="Qtd" onChange={e => setResourceCosts({...resourceCosts, [res]: Number(e.target.value)})} className="bg-slate-800 border border-slate-600 rounded p-2 text-white" />
+                            <label className="text-[10px] text-slate-400 uppercase font-bold mb-1">{res}</label>
+                            <input type="number" min="0" placeholder="0" onChange={e => setResourceCosts({...resourceCosts, [res]: Number(e.target.value)})} className="bg-[#151526] border border-slate-600 rounded p-2 text-white" />
                           </div>
                         ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="bg-slate-900/50 p-4 rounded-lg border border-slate-700">
-                    <label className="flex items-center gap-3 cursor-pointer">
-                      <input type="checkbox" checked={hasBuildingCost} onChange={e => setHasBuildingCost(e.target.checked)} className="w-5 h-5 accent-blue-500" />
-                      <span className="font-medium text-white">Requer Edifício Específico</span>
-                    </label>
-                    {hasBuildingCost && (
-                      <div className="mt-4">
-                        <select value={buildingCost} onChange={e => setBuildingCost(e.target.value)} className="w-full bg-slate-800 border border-slate-600 rounded p-2 text-white">
-                          <option value="">Selecione o edifício necessário...</option>
-                          {edificios.map(ed => <option key={ed.type} value={ed.type}>{ed.name}</option>)}
-                        </select>
                       </div>
                     )}
                   </div>
                 </div>
               )}
 
+              {/* ABA RESULTADOS */}
               {activeTab === 'results' && (
                 <div className="space-y-6">
-                  <div className="bg-slate-900/50 p-4 rounded-lg border border-slate-700">
+                  <div className="bg-[#0a0f18] p-5 rounded-xl border border-slate-700">
                     <label className="flex items-center gap-3 cursor-pointer">
-                      <input type="checkbox" checked={hasResourceResult} onChange={e => setHasResourceResult(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
-                      <span className="font-medium text-white">Ganho de Recursos</span>
+                      <input type="checkbox" checked={hasOneTimeResources} onChange={e => setHasOneTimeResources(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
+                      <span className="font-bold text-sm text-white">Ganho Único (Cai na conta na hora)</span>
                     </label>
-                    {hasResourceResult && (
-                      <div className="mt-4 grid grid-cols-2 gap-4">
+                    {hasOneTimeResources && (
+                      <div className="mt-4 grid grid-cols-2 md:grid-cols-5 gap-4">
                         {RECURSOS.map(res => (
                           <div key={res} className="flex flex-col">
-                            <label className="text-xs text-slate-400 uppercase mb-1">{res}</label>
-                            <input type="number" placeholder="Qtd (+ ou -)" onChange={e => setResourceResults({...resourceResults, [res]: Number(e.target.value)})} className="bg-slate-800 border border-slate-600 rounded p-2 text-white" />
+                            <label className="text-[10px] text-slate-400 uppercase font-bold mb-1">{res}</label>
+                            <input type="number" placeholder="0" onChange={e => setOneTimeResources({...oneTimeResources, [res]: Number(e.target.value)})} className="bg-[#151526] border border-slate-600 rounded p-2 text-white" />
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
 
-                  <div className="bg-slate-900/50 p-4 rounded-lg border border-slate-700">
+                  <div className="bg-[#0a0f18] p-5 rounded-xl border border-slate-700">
                     <label className="flex items-center gap-3 cursor-pointer">
-                      <input type="checkbox" checked={hasBuildingResult} onChange={e => setHasBuildingResult(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
-                      <span className="font-medium text-white">Ganho de Edifício</span>
+                      <input type="checkbox" checked={hasPerTurnResources} onChange={e => setHasPerTurnResources(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
+                      <span className="font-bold text-sm text-white">Ganho Por Turno (Quantidade Fixa)</span>
                     </label>
-                    {hasBuildingResult && (
-                      <div className="mt-4 flex gap-4">
-                        <select value={buildingResult} onChange={e => setBuildingResult(e.target.value)} className="flex-1 bg-slate-800 border border-slate-600 rounded p-2 text-white">
-                          <option value="">Selecione o edifício...</option>
-                          {edificios.map(ed => <option key={ed.type} value={ed.type}>{ed.name}</option>)}
-                        </select>
-                        <select value={buildingResultType} onChange={e => setBuildingResultType(e.target.value as 'unique'|'per_turn')} className="w-48 bg-slate-800 border border-slate-600 rounded p-2 text-white">
-                          <option value="unique">Única vez</option>
-                          <option value="per_turn">Por Turno</option>
-                        </select>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="bg-slate-900/50 p-4 rounded-lg border border-slate-700">
-                    <label className="flex items-center gap-3 cursor-pointer">
-                      <input type="checkbox" checked={hasFactoryModifier} onChange={e => setHasFactoryModifier(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
-                      <span className="font-medium text-white">Vantagens/Desvantagens em Fábricas/Edifícios</span>
-                    </label>
-                    {hasFactoryModifier && (
-                      <div className="mt-4 space-y-3">
-                        {edificios.map(ed => (
-                          <div key={ed.type} className="flex items-center gap-4">
-                            <span className="w-32 text-sm text-slate-300">{ed.name}</span>
-                            <input type="number" placeholder="Ex: 10 (para +10%) ou -5 (para -5%)" onChange={e => setFactoryModifiers({...factoryModifiers, [ed.type]: Number(e.target.value)})} className="flex-1 bg-slate-800 border border-slate-600 rounded p-2 text-white" />
-                            <span className="text-slate-500 text-sm">%</span>
+                    {hasPerTurnResources && (
+                      <div className="mt-4 grid grid-cols-2 md:grid-cols-5 gap-4">
+                        {RECURSOS.map(res => (
+                          <div key={res} className="flex flex-col">
+                            <label className="text-[10px] text-slate-400 uppercase font-bold mb-1">{res}</label>
+                            <input type="number" placeholder="0" onChange={e => setPerTurnResources({...perTurnResources, [res]: Number(e.target.value)})} className="bg-[#151526] border border-slate-600 rounded p-2 text-white" />
                           </div>
                         ))}
                       </div>
                     )}
+                  </div>
+
+                  <div className="bg-[#0a0f18] p-5 rounded-xl border border-slate-700">
+                    <label className="flex items-center gap-3 cursor-pointer mb-4">
+                      <input type="checkbox" checked={hasIndicators} onChange={e => setHasIndicators(e.target.checked)} className="w-5 h-5 accent-emerald-500" />
+                      <span className="font-bold text-sm text-white">Altera Indicadores do País</span>
+                    </label>
+                    {hasIndicators && (
+                      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                        <div>
+                          <label className="text-[10px] text-slate-400 uppercase font-bold mb-1 block">Inflação</label>
+                          <input type="number" step="0.1" onChange={e => setIndicators({...indicators, inflation: Number(e.target.value)})} className="w-full bg-[#151526] border border-slate-600 rounded p-2 text-white" />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-400 uppercase font-bold mb-1 block">IDH</label>
+                          <input type="number" step="0.01" onChange={e => setIndicators({...indicators, idh: Number(e.target.value)})} className="w-full bg-[#151526] border border-slate-600 rounded p-2 text-white" />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-400 uppercase font-bold mb-1 block">Poluição</label>
+                          <input type="number" onChange={e => setIndicators({...indicators, pollution: Number(e.target.value)})} className="w-full bg-[#151526] border border-slate-600 rounded p-2 text-white" />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-400 uppercase font-bold mb-1 block">Cresc. Pop.</label>
+                          <input type="number" step="0.1" onChange={e => setIndicators({...indicators, pop_growth: Number(e.target.value)})} className="w-full bg-[#151526] border border-slate-600 rounded p-2 text-white" />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-slate-400 uppercase font-bold mb-1 block">Doenças</label>
+                          <input type="number" onChange={e => setIndicators({...indicators, diseases: Number(e.target.value)})} className="w-full bg-[#151526] border border-slate-600 rounded p-2 text-white" />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-[#0a0f18] p-5 rounded-xl border border-slate-700">
+                    <label className="block text-xs font-bold text-white mb-2 uppercase tracking-wider">Cancela outra Política (Opcional)</label>
+                    <select value={cancelsPolicyId} onChange={e => setCancelsPolicyId(e.target.value)} className="w-full bg-[#151526] border border-slate-600 rounded p-2 text-white">
+                      <option value="">Não cancelar nenhuma</option>
+                      {existingPolicies.map(p => (
+                        <option key={p.id} value={p.id}>{p.title}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
               )}
+
+              {/* ABA IDEOLOGIA */}
+              {activeTab === 'ideology' && (
+                <div className="bg-[#0a0f18] p-5 rounded-xl border border-slate-700 space-y-6">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Scale className="text-primary" size={20} />
+                    {/* ✅ CORREÇÃO DO ERRO DE SINTAXE AQUI (Era </p>, agora é </h3>) */}
+                    <h3 className="text-white font-bold text-sm">Influência Ideológica</h3>
+                    <p className="text-slate-400 text-xs ml-2">(Valores de -100 a +100)</p>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {IDEOLOGY_AXES.map(axis => (
+                      <div key={axis.key} className="bg-[#151526] p-4 rounded-lg border border-slate-700">
+                        <div className="flex justify-between items-center mb-2">
+                          <span className="text-[10px] font-bold text-blue-400 uppercase">{axis.left}</span>
+                          <span className="text-xs font-bold text-white uppercase">{axis.label}</span>
+                          <span className="text-[10px] font-bold text-red-400 uppercase">{axis.right}</span>
+                        </div>
+                        
+                        <div className="flex items-center gap-4">
+                          <input 
+                            type="range" 
+                            min="-100" 
+                            max="100" 
+                            value={ideologyShift[axis.key]} 
+                            onChange={e => setIdeologyShift({ ...ideologyShift, [axis.key]: Number(e.target.value) })}
+                            className="w-full accent-primary"
+                          />
+                          <input 
+                            type="number" 
+                            min="-100" 
+                            max="100" 
+                            value={ideologyShift[axis.key]} 
+                            onChange={e => setIdeologyShift({ ...ideologyShift, [axis.key]: Number(e.target.value) })}
+                            className="w-16 bg-[#0a0f18] border border-slate-600 rounded p-1 text-center text-white text-xs font-mono"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
             </div>
           </div>
 
           <div className="mt-8 pt-6 border-t border-slate-700 flex justify-end">
-            <button onClick={handleSubmit} disabled={loading} className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-8 py-3 rounded-lg font-bold transition disabled:opacity-50 shadow-lg shadow-blue-900/50">
+            <button onClick={handleSubmit} disabled={loading} className="flex items-center gap-2 bg-primary hover:bg-primary-light text-white px-8 py-3 rounded-lg font-bold transition disabled:opacity-50 shadow-lg shadow-primary/20">
               {loading ? 'Enviando...' : <><Save size={20} /> Enviar para Aprovação</>}
             </button>
           </div>

@@ -242,7 +242,7 @@ export function useMarket() {
   const fetchingRef = useRef(false)
   const lastLoadedIdRef = useRef<number | null>(null)
 
-  const fetchAll = useCallback(async () => {
+  const fetchAll = useCallback(async (force = false) => {
     if (!country?.id) {
       setOffers([])
       setMyOffers([])
@@ -250,7 +250,7 @@ export function useMarket() {
       return
     }
 
-    if (fetchingRef.current || lastLoadedIdRef.current === country.id) {
+    if (fetchingRef.current || (!force && lastLoadedIdRef.current === country.id)) {
       return
     }
 
@@ -310,15 +310,17 @@ export function useMarket() {
 
   async function placeOrder(resource: string, type: string, qty: number, price: number) {
     if (!country?.id) return
-    const { data } = await supabase.rpc('place_market_order', { p_country_id: country.id, p_resource: resource, p_order_type: type, p_quantity: qty, p_price: price })
-    await fetchAll()
+    const { data, error } = await supabase.rpc('place_market_order', { p_country_id: country.id, p_resource: resource, p_order_type: type, p_quantity: qty, p_price: price })
+    if (error) return { success: false, error: error.message }
+    await fetchAll(true)
     return data
   }
 
   async function buyOffer(orderId: string, qty: number) {
     if (!country?.id) return
-    const { data } = await supabase.rpc('execute_market_transaction', { p_order_id: orderId, p_buyer_id: country.id, p_quantity: qty })
-    await fetchAll()
+    const { data, error } = await supabase.rpc('execute_market_transaction', { p_order_id: orderId, p_buyer_id: country.id, p_quantity: qty })
+    if (error) return { success: false, error: error.message }
+    await fetchAll(true)
     return data
   }
 
@@ -332,7 +334,7 @@ export function useMarket() {
       })
       
       if (error) throw error
-      await fetchAll()
+      await fetchAll(true)
       return data as { success: boolean; message?: string; error?: string }
     } catch (err: any) {
       return { success: false, error: err.message }

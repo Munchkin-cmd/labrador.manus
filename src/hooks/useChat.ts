@@ -257,6 +257,11 @@ export function useChat() {
         console.error('❌ Erro ao inserir mensagem:', insertError)
         return { success: false, error: insertError.message }
       }
+
+      // O Realtime atualiza os demais clientes, mas o remetente não deve
+      // depender exclusivamente dele para visualizar a própria mensagem.
+      await fetchMessages()
+
       return { success: true }
     } catch (err) {
       console.error('❌ Erro inesperado ao inserir:', err)
