@@ -17,8 +17,10 @@ type PageResult<T> = {
   error: any
 }
 
+// ✅ CORREÇÃO DE BUILD: as consultas do Supabase são "thenables" (PromiseLike),
+// não Promises de verdade (não têm catch/finally). Por isso o tipo é PromiseLike.
 async function fetchAllPages<T>(
-  fetchPage: (from: number, to: number) => Promise<PageResult<T>>,
+  fetchPage: (from: number, to: number) => PromiseLike<PageResult<T>>,
 ): Promise<T[]> {
   const rows: T[] = []
   let from = 0
