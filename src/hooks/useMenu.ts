@@ -47,11 +47,18 @@ export function useEconomy() {
       setBuildings(b.data ?? [])
       setTaxes(t.data)
       
+      // ✅ CORREÇÃO DE BUILD: o retorno do RPC é tipado como Json,
+      // então afirmamos o formato esperado antes de ler os campos.
       if (rpcRes.data) {
+        const d = rpcRes.data as unknown as {
+          gross_revenue?: number
+          expenses?: number
+          net_revenue?: number
+        }
         setBudget({
-          income: rpcRes.data.gross_revenue || 0,
-          expenses: rpcRes.data.expenses || 0,
-          netBalance: rpcRes.data.net_revenue || 0,
+          income: d.gross_revenue || 0,
+          expenses: d.expenses || 0,
+          netBalance: d.net_revenue || 0,
         })
       }
       lastLoadedIdRef.current = country.id
