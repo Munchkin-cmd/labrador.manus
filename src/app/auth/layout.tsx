@@ -1,55 +1,30 @@
 // src/app/(auth)/layout.tsx
 'use client'
 
-// 1. Lista de bandeiras personalizada
 const FLAGS = [
-  '🇨🇦', // Canadá
-  '🇺🇸', // Estados Unidos
-  '🇬🇧', // Reino Unido
-  '🇫🇷', // França
-  '🇸🇪', // Suécia
-  '🇫🇮', // Finlândia
-  '🇪🇸', // Espanha
-  '🇮🇸', // Islândia
-  '🇮🇪', // Irlanda
-  '🇳🇴', // Noruega
-  '🇰🇷', // Coreia do Sul
-  '🇯🇵', // Japão
-  '🇦🇺', // Austrália
-  '🇳🇿', // Nova Zelândia
-  '🇨🇿', // República Tcheca
-  '🇸🇮', // Eslovênia
-  '🇦🇹', // Áustria
-  '🇨🇭', // Suíça
-  '🇱🇺', // Luxemburgo
-  '🇧🇪', // Bélgica
-  '🇳🇱', // Holanda
-  '🇺🇾'  // Uruguai
+  '🇨🇦', '🇺🇸', '🇬🇧', '🇫🇷', '🇸🇪', '🇫🇮', '🇪🇸', '🇮🇸',
+  '🇮🇪', '🇳🇴', '🇰🇷', '🇯🇵', '🇦🇺', '🇳🇿', '🇨🇿', '🇸🇮',
+  '🇦🇹', '🇨🇭', '🇱🇺', '🇧🇪', '🇳🇱', '🇺🇾',
 ]
 
-// 2. Geramos as posições FORA do componente. 
-// Assim, as bandeiras não mudam de lugar quando você digita na tela.
 const BACKGROUND_ELEMENTS = FLAGS.map((flag, i) => ({
   id: i,
   flag,
   top: `${Math.random() * 100}%`,
   left: `${Math.random() * 100}%`,
-  size: `${1.5 + Math.random() * 2.5}rem`, // Tamanhos mais equilibrados
+  size: `${1.5 + Math.random() * 2.5}rem`,
   delay: `${Math.random() * 5}s`,
-  animation: Math.random() > 0.8 ? 'bounce-fast' : 'float-fast' // Apenas 20% quica
+  animation: Math.random() > 0.8 ? 'bounce-fast' : 'float-fast',
 }))
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    // 3. ✅ FUNDO ALTERADO: Azul na esquerda, Preto no meio, Vermelho na direita
-    <main 
-      className="min-h-screen flex items-center justify-center relative overflow-hidden"
+    <main
+      className="min-h-screen w-full flex items-start justify-center relative overflow-x-hidden overflow-y-auto"
       style={{
-        background: 'linear-gradient(to right, #1e3a8a 0%, #000000 50%, #991b1b 100%)'
+        background: 'linear-gradient(to right, #1e3a8a 0%, #000000 50%, #991b1b 100%)',
       }}
     >
-      
-      {/* CSS ANIMATIONS */}
       <style>{`
         @keyframes float-fast {
           0%, 100% { transform: translateY(0px); opacity: 0.4; }
@@ -63,7 +38,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         .animate-bounce-fast { animation: bounce-fast 2s ease-in-out infinite; }
       `}</style>
 
-      {/* 4. Bandeiras de fundo (Agora com brilho e sem pular) */}
       <div className="absolute inset-0 z-0 pointer-events-none">
         {BACKGROUND_ELEMENTS.map((el) => (
           <div
@@ -75,7 +49,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               left: el.left,
               fontSize: el.size,
               animationDelay: el.delay,
-              filter: 'drop-shadow(0px 4px 6px rgba(0,0,0,0.8))' // Sombra mais forte para destacar no fundo colorido
+              filter: 'drop-shadow(0px 4px 6px rgba(0,0,0,0.8))',
             }}
           >
             {el.flag}
@@ -83,11 +57,14 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         ))}
       </div>
 
-      {/* 5. ✅ MÁSCARA ALTERADA: Um escurecimento radial mais sutil que já é coberto pelo gradiente principal */}
       <div className="absolute inset-0 z-0 bg-black/20 pointer-events-none" />
 
-      {/* Conteúdo centralizado (Login, Cadastro, etc) */}
-      <div className="relative z-10 w-full max-w-md px-4 py-8">
+      {/*
+        Importante: não usar max-w-md aqui.
+        Este container envolve a página inteira de cadastro/login.
+        O limite antigo deixava o mapa preso em uma coluna estreita.
+      */}
+      <div className="relative z-10 w-full max-w-[1920px] px-3 py-6 sm:px-6 lg:px-8 xl:px-10">
         {children}
       </div>
     </main>

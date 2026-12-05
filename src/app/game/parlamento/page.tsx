@@ -7,18 +7,6 @@ import { supabase } from '@/lib/supabase/client'
 import { useParliament, LawCatalog } from '@/hooks/useParliament'
 import { Landmark, Users, Scale, ShieldAlert, FileText, Pencil, X, Check, Loader2, Clock, ArrowLeft, Info, History } from 'lucide-react'
 
-const LAW_EXPLANATIONS: Record<number, string> = {
-  1: 'Propõe um acordo de paz para encerrar uma guerra ativa. O outro país precisará aceitar a proposta.',
-  2: 'Altera o nome oficial do seu país. Escolha um nome que represente sua nova era.',
-  4: 'Transfere a capital do seu país para uma das suas regiões existentes.',
-  8: 'Declara guerra contra outra nação. Você deve escolher qual das suas regiões enviará as tropas e qual região inimiga será atacada.',
-  9: 'Remove as sanções econômicas entre você e outro país, estabelecendo uma relação de livre comércio. (Só disponível se houver sanções ativas).',
-  12: 'Transfere uma das suas regiões (e todos os seus edifícios) para o controle de outro país.',
-  13: 'Altera a estrutura de governo do seu país (Ex: Democracia, Monarquia, Ditadura, etc).',
-  16: 'Liga a máquina de imprimir dinheiro. Adiciona 1 Bilhão à economia do seu país imediatamente.',
-  17: 'Altera as taxas de imposto cobradas sobre a população e as indústrias do seu país.'
-}
-
 export default function ParliamentPage() {
   const { country } = useAuthStore()
   const { data: initialData, profile, loading: loadingCountry } = useCountry()
@@ -42,7 +30,7 @@ export default function ParliamentPage() {
   const [selectedLaw, setSelectedLaw] = useState<LawCatalog | null>(null)
   const [proposingLawId, setProposingLawId] = useState<number | null>(null)
 
-  // ✅ Histórico de eleições (tabela parliament_elections)
+  // Histórico de eleições
   const [elections, setElections] = useState<any[]>([])
   const [loadingHistory, setLoadingHistory] = useState(false)
   
@@ -113,8 +101,6 @@ export default function ParliamentPage() {
     }
   }, [parliament])
 
-  // ✅ Carrega o histórico de eleições ao abrir o modal
-  // (recarrega também quando uma nova eleição acontece)
   useEffect(() => {
     async function fetchHistory() {
       if (!country?.id || !showHistoryModal) return
@@ -207,6 +193,8 @@ export default function ParliamentPage() {
           `Para forçar a aprovação, você pagará:\n` +
           `💰 R$ ${cost.money.toLocaleString()}\n` +
           `🪙 ${cost.gold} Ouro\n` +
+          `🌾 ${cost.food} Comida/Água\n` +
+          `🛢️ ${cost.oil} Petróleo\n` +
           `📉 -${cost.governability}% de Governabilidade\n\n` +
           `Deseja continuar?`
         )
@@ -362,7 +350,6 @@ export default function ParliamentPage() {
           </div>
         </div>
 
-        {/* ✅ ASSENTOS NA HORIZONTAL (Retângulo) */}
         <div className="flex justify-center gap-6 sm:gap-12 py-6 bg-black/20 rounded-lg p-4 border border-white/5 overflow-x-auto">
           <div className="grid grid-cols-10 gap-1.5 sm:gap-2 shrink-0">
             {leftSeats.map((seat, idx) => (
@@ -377,7 +364,6 @@ export default function ParliamentPage() {
           </div>
         </div>
         
-        {/* ✅ BOTÃO DE HISTÓRICO */}
         <div className="mt-4 flex justify-between items-center text-[10px] text-white/40 font-mono">
           <button onClick={() => setShowHistoryModal(true)} className="hover:text-primary transition-colors flex items-center gap-1.5">
             <History size={12} /> Ver Histórico de Eleições
@@ -447,7 +433,7 @@ export default function ParliamentPage() {
                     <div key={law.id} className="bg-black/30 border border-surface-border rounded-lg p-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                       <div>
                         <p className="text-white font-bold text-sm">{law.name}</p>
-                        <p className="text-white/50 text-xs mt-1">{law.description}</p>
+                        <p className="text-white/50 text-xs mt-1 line-clamp-2">{law.description}</p>
                       </div>
                       <button 
                         onClick={() => setSelectedLaw(law)}
@@ -462,15 +448,30 @@ export default function ParliamentPage() {
                 <div className="flex flex-col gap-4">
                   <div className="bg-primary/10 border border-primary/20 rounded-lg p-3 flex gap-3 text-sm text-primary-light">
                     <Info size={20} className="shrink-0" />
-                    <p>{LAW_EXPLANATIONS[selectedLaw.id] || selectedLaw.description}</p>
+                    <p>{selectedLaw.description}</p>
                   </div>
 
-                  {[2, 3, 13].includes(selectedLaw.id) && (
+                  {[2, 3].includes(selectedLaw.id) && (
                     <div>
                       <label className="text-xs text-white/50 uppercase font-mono mb-1 block">
-                        {selectedLaw.id === 2 ? 'Novo Nome' : selectedLaw.id === 3 ? 'Nome da Nova Região' : 'Novo Regime'}
+                        {selectedLaw.id === 2 ? 'Novo Nome' : 'Nome da Nova Região'}
                       </label>
                       <input type="text" className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" onChange={e => setLawTarget({ ...lawTarget, text: e.target.value })} />
+                    </div>
+                  )}
+
+                  {selectedLaw.id === 13 && (
+                    <div>
+                      <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Novo Regime de Governo</label>
+                      <select className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" onChange={e => setLawTarget({ ...lawTarget, text: e.target.value })}>
+                        <option value="">Selecione o novo regime...</option>
+                        <option value="Democracia">Democracia</option>
+                        <option value="Autoritário">Autoritário</option>
+                        <option value="Monarquia">Monarquia</option>
+                        <option value="República">República</option>
+                        <option value="Comunismo">Comunismo</option>
+                        <option value="Fascismo">Fascismo</option>
+                      </select>
                     </div>
                   )}
 
@@ -506,11 +507,12 @@ export default function ParliamentPage() {
                         </select>
                       </div>
                       <div>
-                        <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Sua Região Atacante</label>
+                        <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Sua Região Atacante (Origem)</label>
                         <select className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" onChange={e => setLawTarget({ ...lawTarget, regionId: e.target.value })}>
                           <option value="">Selecione sua região...</option>
                           {myRegions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                         </select>
+                        <p className="text-[10px] text-red-400/80 mt-1">⚠️ Se você perder a guerra, esta região será transferida para o inimigo.</p>
                       </div>
                       <div>
                         <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região do Inimigo (Alvo)</label>
@@ -577,7 +579,20 @@ export default function ParliamentPage() {
                       </div>
                       <div>
                         <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Valor (%)</label>
-                        <input type="number" min={1} max={60} placeholder="Ex: 15" className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" onChange={e => setLawTarget({ ...lawTarget, taxValue: Number(e.target.value) })} />
+                        {/* ✅ CORREÇÃO AQUI: O React agora trava o valor entre 0 e 60 */}
+                        <input 
+                          type="number" 
+                          min={0} 
+                          max={60} 
+                          placeholder="Ex: 15" 
+                          className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
+                          onChange={e => {
+                            let val = Number(e.target.value);
+                            if (val > 60) val = 60;
+                            if (val < 0) val = 0;
+                            setLawTarget({ ...lawTarget, taxValue: val });
+                          }} 
+                        />
                       </div>
                     </div>
                   )}
@@ -588,6 +603,8 @@ export default function ParliamentPage() {
                       <ul className="list-disc pl-4 font-mono">
                         <li>R$ {currentForceCost.money.toLocaleString()} em Dinheiro</li>
                         <li>{currentForceCost.gold} de Ouro</li>
+                        <li>{currentForceCost.food} de Comida</li>
+                        <li>{currentForceCost.oil} de Petróleo</li>
                         <li>-{currentForceCost.governability}% de Governabilidade</li>
                       </ul>
                     </div>
@@ -608,7 +625,7 @@ export default function ParliamentPage() {
         </div>
       )}
 
-      {/* ✅ MODAL: HISTÓRICO DE ELEIÇÕES (dados reais de parliament_elections) */}
+      {/* ✅ MODAL: HISTÓRICO DE ELEIÇÕES */}
       {showHistoryModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-md flex flex-col shadow-2xl">

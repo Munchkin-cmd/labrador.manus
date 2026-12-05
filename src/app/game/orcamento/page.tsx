@@ -1,169 +1,67 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { useEco } from '@/hooks/useEco'
-import { useAuthStore } from '@/store/authStore'
 import { formatMoney, formatNumber } from '@/utils/format'
-import { Coins, Sprout, Pickaxe, Factory, Droplet, Landmark, Zap, ArrowRightLeft, Users, TrendingUp, AlertTriangle } from 'lucide-react'
-import { supabase } from '@/lib/supabase/client'
+import { 
+  Coins, Wheat, Pickaxe, Factory, Droplet, Zap, ArrowRightLeft, 
+  Users, TrendingUp, AlertTriangle, Trees, Droplets, Box, Home, UserPlus
+} from 'lucide-react'
+
+const RESOURCE_ICONS: Record<string, React.ReactNode> = {
+  food: <Wheat size={16} />, gold: <Coins size={16} />, iron: <Pickaxe size={16} />,
+  oil: <Droplet size={16} />, wood: <Trees size={16} />, uranium: <Zap size={16} />,
+  coal: <Factory size={16} />, steel: <Box size={16} />, water: <Droplets size={16} />,
+  concrete: <Box size={16} />, energy: <Zap size={16} />,
+}
+
+const RESOURCE_NAMES: Record<string, string> = {
+  food: 'Comida', gold: 'Ouro', iron: 'Ferro', oil: 'Petróleo', wood: 'Madeira',
+  uranium: 'Urânio', coal: 'Carvão', steel: 'Aço', water: 'Água', concrete: 'Concreto', energy: 'Energia'
+}
 
 export default function OrcamentoPage() {
-  const { country } = useAuthStore()
-  const { economy, buildings, loading } = useEco()
+  const { economy, buildings, economyRpc, loading, error } = useEco()
 
-  const [taxes, setTaxes] = useState<any>(null)
-  const [loadingTax, setLoadingTax] = useState(true)
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-8">
+        <AlertTriangle size={48} className="text-red-400 mb-4" />
+        <p className="text-white/80 font-bold mb-2 uppercase tracking-widest">Erro no Banco de Dados</p>
+        <p className="text-red-400 font-mono text-sm max-w-lg mb-4">{error}</p>
+        <button onClick={() => window.location.reload()} className="px-6 py-2 bg-primary hover:bg-primary-light rounded-lg text-white font-bold transition">
+          Recarregar Página
+        </button>
+      </div>
+    )
+  }
+
+  if (loading || !economy || !economyRpc) return <Loading />
+
+  // ─── 1. DADOS FINANCEIROS ──
+  const taxRevenue = economyRpc.gross_revenue || 0
   
-  const [military, setMilitary] = useState<any>(null)
-  const [equipmentCatalog, setEquipmentCatalog] = useState<any[]>([])
-  const [loadingMilitary, setLoadingMilitary] = useState(true)
-
-  useEffect(() => {
-    async function fetchTaxes() {
-      if (!country?.id) return
-      const { data } = await supabase
-        .from('taxes')
-        .select('*')
-        .eq('country_id', country.id)
-        .maybeSingle()
-      setTaxes(data)
-      setLoadingTax(false)
-    }
-    fetchTaxes()
-  }, [country?.id])
-
-  useEffect(() => {
-    async function fetchMilitaryData() {
-      if (!country?.id) return
-      const [milRes, catRes] = await Promise.all([
-        // ✅ CORREÇÃO AQUI: Troca maybeSingle() por limit(1) para não quebrar se houver linhas duplicadas
-        supabase.from('military').select('*').eq('country_id', country.id).limit(1),
-        supabase.from('equipment_catalog').select('type, maint_money')
-      ])
-      // ✅ CORREÇÃO AQUI: Pega o primeiro item do array (se existir)
-      setMilitary(milRes.data?.[0] || null)
-      if (catRes.data) setEquipmentCatalog(catRes.data)
-      setLoadingMilitary(false)
-    }
-    fetchMilitaryData()
-  }, [country?.id])
-
-  if (loading || loadingTax || loadingMilitary) return <Loading />
-  if (!economy) return null
-
-  // ✅ 1. RECEITAS BRUTAS (Regra: 1% = 10 Milhões)
-  const incomeTax = Number(taxes?.income_tax || 0)
-  const propertyTax = Number(taxes?.property_tax || 0)
-  const manufacturingTax = Number(taxes?.manufacturing_tax || 0)
-  
-  const taxMultiplier = 10000000
-
-  const grossProfitPerTurn = (buildings || [])
+  const grossProfit = (buildings || [])
     .filter(b => b.is_built && b.is_active)
     .reduce((acc, b) => acc + (Number((b.building_catalog as any)?.profit_money || 0) * Number(b.quantity || 0)), 0)
 
-  const turnValues = {
-    incomeTax: incomeTax * taxMultiplier,
-    propertyTax: propertyTax * taxMultiplier,
-    manufacturingTax: manufacturingTax * taxMultiplier,
-    grossProfit: grossProfitPerTurn,
-  }
-
-  const totalTurnRevenue = Object.values(turnValues).reduce((a, b) => a + b, 0)
-
-  // ─── 2. DESPESAS BRUTAS ──
-  const inflation = Number((economy as any).inflation || 0)
-  const inflationMultiplier = 1 + (inflation / 10)
-
-  // ✅ CORREÇÃO: Calcula a infraestrutura com inflação igual ao SQL
-  const infraMaintenance = (buildings || [])
-    .filter(b => b.is_built && b.is_active)
-    .reduce((acc, b) => acc + (Number((b.building_catalog as any)?.maint_money || 0) * Number(b.quantity || 0) * inflationMultiplier), 0)
-
-  // ✅ CORREÇÃO: Lógica militar idêntica ao Ranking
-  let militaryMaintenance = 0
-  if (military && equipmentCatalog.length > 0) {
-    Object.keys(military).forEach(key => {
-      if (['id', 'country_id', 'created_at', 'updated_at'].includes(key)) return
-      const qty = Number(military[key] || 0)
-      if (qty > 0) {
-        const catalogItem = equipmentCatalog.find(e => e.type === key)
-        if (catalogItem) {
-          militaryMaintenance += qty * Number(catalogItem.maint_money || 0)
-        }
-      }
-    })
-  }
-
-  const turnExpenses = {
-    military: militaryMaintenance,
-    infra: infraMaintenance,
-  }
-
-  const totalTurnExpenses = infraMaintenance + militaryMaintenance
-
-  // ─── 3. COMÉRCIO EXTERIOR ──
+  const totalTurnRevenue = taxRevenue + grossProfit
+  const totalTurnExpenses = economyRpc.expenses || 0
+  const netTurn = totalTurnRevenue - totalTurnExpenses
+  
   const exports = Number(economy.exports || 0)
   const imports = Number(economy.imports || 0)
   const tradeBalance = exports - imports
 
-  // ─── 4. RESULTADO LÍQUIDO ──
-  const netTurn = totalTurnRevenue - totalTurnExpenses
-
-  // ─── 5. BALANÇO DE RECURSOS ──
-  const resources = {
-    food: { label: 'Comida', icon: <Sprout size={16} />, prod: 0, cons: 0 },
-    gold: { label: 'Ouro', icon: <Coins size={16} />, prod: 0, cons: 0 },
-    iron: { label: 'Ferro', icon: <Pickaxe size={16} />, prod: 0, cons: 0 },
-    oil: { label: 'Petróleo', icon: <Droplet size={16} />, prod: 0, cons: 0 },
-    wood: { label: 'Madeira', icon: <Landmark size={16} />, prod: 0, cons: 0 },
-    uranium: { label: 'Urânio', icon: <Zap size={16} />, prod: 0, cons: 0 },
-    coal: { label: 'Carvão', icon: <Factory size={16} />, prod: 0, cons: 0 },
-    steel: { label: 'Aço', icon: <ArrowRightLeft size={16} />, prod: 0, cons: 0 },
-  }
-
-  let energyProd = 0
-  let energyCons = 0
-
-  ;(buildings || []).filter(b => b.is_built && b.is_active).forEach(b => {
-    const cat = b.building_catalog as any
-    if (!cat) return; 
-    
-    const qty = Number(b.quantity || 1)
-
-    if (cat.produces && cat.produces_qty > 0) {
-      const resKey = cat.produces.toLowerCase()
-      if (resKey === 'energy' || resKey === 'energia') {
-        energyProd += cat.produces_qty * qty
-      } 
-      else if (resources[resKey as keyof typeof resources]) {
-        resources[resKey as keyof typeof resources].prod += cat.produces_qty * qty
-      }
-    }
-
-    const maintenanceMap: Record<string, keyof typeof resources> = {
-      maint_food: 'food', maint_gold: 'gold', maint_iron: 'iron', maint_wood: 'wood',
-      maint_uranium: 'uranium', maint_steel: 'steel', maint_coal: 'coal', maint_oil: 'oil',
-    }
-
-    Object.entries(maintenanceMap).forEach(([dbField, resKey]) => {
-      const cost = Number(cat[dbField] || 0)
-      if (cost > 0) {
-        resources[resKey].cons += cost * qty * inflationMultiplier
-      }
-    })
-
-    if (cat.energy_cost > 0) {
-      energyCons += cat.energy_cost * qty
-    }
-  })
-
-  const energyBalance = energyProd - energyCons
-
+  const inflation = economyRpc.inflation || 0
   const idh = Number((economy as any).idh || 0)
-  const growth = Number((economy as any).population_growth || 0)
+  const popGrowth = Number((economy as any).population_growth || 0)
   
-  const inflationImpact = inflation * 10
+  const incomeRate = economyRpc.income_rate || 0
+  const manufacturingRate = economyRpc.manufacturing_rate || 0
+  const propertyRate = economyRpc.property_rate || 0
+
+  // ✅ RECURSOS (PROD VS CONS)
+  const resources = economyRpc.resources_balance || {}
 
   return (
     <div className="flex flex-col gap-6 pb-10 min-h-screen w-full max-w-4xl mx-auto px-4 sm:px-6 pt-68">
@@ -173,30 +71,35 @@ export default function OrcamentoPage() {
         <p className="text-xs font-bold tracking-widest text-white uppercase font-mono">Orçamento</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {/* 4 CARDS NO TOPO */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
         <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex items-center justify-between">
           <div>
             <p className="text-[10px] text-white/40 uppercase font-mono tracking-widest mb-1">IDH</p>
             <p className="text-xl font-bold font-mono text-blue-400">{idh.toFixed(3)}</p>
           </div>
-          <div className="p-2 bg-blue-500/10 rounded-lg">
-            <TrendingUp size={20} className="text-blue-400" />
+          <div className="p-2 bg-blue-500/10 rounded-lg"><TrendingUp size={20} className="text-blue-400" /></div>
+        </div>
+        
+        <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex items-center justify-between">
+          <div>
+            <p className="text-[10px] text-white/40 uppercase font-mono tracking-widest mb-1">População</p>
+            <p className="text-xl font-bold font-mono text-purple-400">{formatNumber(economyRpc.total_population)}</p>
           </div>
+          <div className="p-2 bg-purple-500/10 rounded-lg"><Users size={20} className="text-purple-400" /></div>
         </div>
 
         <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex items-center justify-between">
           <div>
             <p className="text-[10px] text-white/40 uppercase font-mono tracking-widest mb-1">Cresc. Populacional</p>
-            <p className="text-xl font-bold font-mono text-green-400">+{growth.toFixed(1)}%</p>
+            <p className="text-xl font-bold font-mono text-green-400">+{popGrowth.toFixed(1)}%</p>
           </div>
-          <div className="p-2 bg-green-500/10 rounded-lg">
-            <Users size={20} className="text-green-400" />
-          </div>
+          <div className="p-2 bg-green-500/10 rounded-lg"><UserPlus size={20} className="text-green-400" /></div>
         </div>
 
         <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex items-center justify-between">
           <div>
-            <p className="text-[10px] text-white/40 uppercase font-mono tracking-widest mb-1">Inflação</p>
+            <p className="text-[10px] text-white/40 uppercase font-mono tracking-widest mb-1">Inflação do Ciclo</p>
             <p className={`text-xl font-bold font-mono ${inflation > 10 ? 'text-red-400' : 'text-yellow-400'}`}>
               {inflation.toFixed(1)}%
             </p>
@@ -207,67 +110,57 @@ export default function OrcamentoPage() {
         </div>
       </div>
 
-      {inflation > 0 && (
-        <div className="bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 p-3 rounded-lg text-xs font-mono text-center flex items-center justify-center gap-2">
-          <AlertTriangle size={16} />
-          A inflação atual está encarecendo a construção civil em <strong>+{inflationImpact.toFixed(1)}%</strong>.
-        </div>
-      )}
-
+      {/* RECEITAS */}
       <Section title="Receitas Brutas" color="bg-blue-500">
-        <TableRow label="Imposto de Renda" value={turnValues.incomeTax} />
-        <TableRow label="Imposto sobre Propriedade" value={turnValues.propertyTax} />
-        <TableRow label="Manufatura" value={turnValues.manufacturingTax} />
-        <TableRow label="Lucro Bruto (Edifícios)" value={turnValues.grossProfit} icon={<Coins size={16} />} />
+        <TableRow label={`Imposto de Renda (${incomeRate}%)`} value={economyRpc.income_tax} icon={<Users size={16} />} />
+        <TableRow label={`Imposto Manufatureiro (${manufacturingRate}%)`} value={economyRpc.manufacturing_tax} icon={<Factory size={16} />} />
+        <TableRow label={`Imposto Predial (${propertyRate}%)`} value={economyRpc.property_tax} icon={<Home size={16} />} />
+        <TableRow label="Lucro Bruto (Edifícios)" value={grossProfit} icon={<Coins size={16} />} />
         <div className="mt-2 border-t border-surface-border pt-2">
           <TableRow label="Total de Receitas" value={totalTurnRevenue} isTotal />
         </div>
       </Section>
 
+      {/* DESPESAS */}
       <Section title="Despesas Brutas" color="bg-red-500">
-        <TableRow label="Manutenção Militar" value={turnExpenses.military} />
-        <TableRow label="Manutenção de Infraestrutura" value={turnExpenses.infra} />
+        <TableRow label="Manutenção de Infraestrutura" value={economyRpc.building_maintenance} />
+        <TableRow label="Manutenção Militar" value={economyRpc.military_maintenance} />
         <div className="mt-2 border-t border-surface-border pt-2">
           <TableRow label="Total de Despesas" value={totalTurnExpenses} isTotal />
         </div>
       </Section>
 
+      {/* COMÉRCIO EXTERIOR */}
       <Section title="Comércio Exterior" color="bg-indigo-500">
         <TableRow label="Exportações" value={exports} icon={<ArrowRightLeft size={16} />} />
         <TableRow label="Importações" value={imports} />
         <div className="mt-2 border-t border-surface-border pt-2">
-          <TableRow 
-            label="Saldo da Balança Comercial" 
-            value={tradeBalance} 
-            isTotal
-            moneyColor={tradeBalance >= 0 ? 'text-green-400' : 'text-red-400'}
-          />
+          <TableRow label="Saldo Comercial" value={tradeBalance} isTotal moneyColor={tradeBalance >= 0 ? 'text-green-400' : 'text-red-400'} />
         </div>
       </Section>
 
-      <Section title="Resultado Líquido" color="bg-green-500">
-        <TableRow 
-          label="Dinheiro" 
-          value={netTurn} 
-          isTotal 
-          moneyColor={netTurn >= 0 ? 'text-green-400' : 'text-red-400'}
-        />
+      {/* RESULTADO */}
+      <Section title="Resultado Líquido do Ciclo" color="bg-green-500">
+        <TableRow label="Dinheiro" value={netTurn} isTotal moneyColor={netTurn >= 0 ? 'text-green-400' : 'text-red-400'} />
       </Section>
 
+      {/* ✅ UTILIZAÇÃO DE RECURSOS (Ficou só aqui no Orçamento, como deve ser) */}
       <Section title="Utilização de Recursos (por turno)" color="bg-purple-500">
-        {Object.entries(resources).map(([key, data]) => {
-          const balance = data.prod - data.cons
+        {Object.keys(RESOURCE_NAMES).map((key) => {
+          const data = resources[key] || { prod: 0, cons: 0 }
+          const balance = (data.prod || 0) - (data.cons || 0)
           const isPositive = balance >= 0
+
           return (
             <div key={key} className="flex items-center justify-between py-2 border-b border-surface-border last:border-0">
               <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-white/70">
-                <span className="text-primary/60">{data.icon}</span>
-                <span>{data.label}</span>
+                <span className="text-primary/60">{RESOURCE_ICONS[key] || <Box size={16} />}</span>
+                <span>{RESOURCE_NAMES[key]}</span>
               </div>
               <div className="flex items-center gap-4 text-[10px] font-mono">
-                <span className="text-white/50">PROD: {formatNumber(data.prod)}</span>
+                <span className="text-white/50">PROD: {formatNumber(data.prod || 0)}</span>
                 <span className="text-white/30">/</span>
-                <span className="text-white/50">CONS: {formatNumber(data.cons)}</span>
+                <span className="text-white/50">CONS: {formatNumber(data.cons || 0)}</span>
                 <span className={`font-bold ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
                   {isPositive ? '+' : ''}{formatNumber(balance)}
                 </span>
@@ -275,22 +168,8 @@ export default function OrcamentoPage() {
             </div>
           )
         })}
-
-        <div className="flex items-center justify-between py-2 border-surface-border last:border-0 mt-2 pt-2 border-t">
-          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-white/70">
-            <span className="text-primary/60"><Zap size={16} /></span>
-            <span>Energia</span>
-          </div>
-          <div className="flex items-center gap-4 text-[10px] font-mono">
-            <span className="text-white/50">PROD: {formatNumber(energyProd)}</span>
-            <span className="text-white/30">/</span>
-            <span className="text-white/50">CONS: {formatNumber(energyCons)}</span>
-            <span className={`font-bold ${energyBalance >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-              {energyBalance >= 0 ? '+' : ''}{formatNumber(energyBalance)}
-            </span>
-          </div>
-        </div>
       </Section>
+
     </div>
   )
 }

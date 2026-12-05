@@ -7,7 +7,7 @@ import { useAuthStore } from '@/store/authStore'
 import { 
   Map, Package, Banknote, Bell, Store, Settings, LogOut, X, Trophy,
   Home, Globe, Landmark, Swords, Newspaper, Coins, ChevronDown, ChevronRight,
-  User, Users, MapPin, Shield, Crosshair, Briefcase, Scale, FlaskConical
+  User, Users, MapPin, Shield, Crosshair, Briefcase, Scale, FlaskConical, Compass
 } from 'lucide-react'
 
 // Estrutura do Menu
@@ -41,7 +41,6 @@ const MENU_GROUPS: MenuGroup[] = [
       { label: 'MAPA', href: '/game/mapa', icon: Map },
       { label: 'RANKING', href: '/game/rankings', icon: Trophy },
       { label: 'MERCADO', href: '/game/mercado', icon: Store },
-      { label: 'BRIEFING', href: '/game/briefing', icon: Bell },
     ]
   },
   {
@@ -51,12 +50,11 @@ const MENU_GROUPS: MenuGroup[] = [
     items: [
       { label: 'PERFIL', href: '/game/state', icon: User },
       { label: 'PARLAMENTO', href: '/game/parlamento', icon: Users },
-      // ✅ NOVOS ITENS ADICIONADOS AQUI
       { label: 'POLÍTICAS', href: '/game/politicas', icon: Scale },
+      { label: 'IDEOLOGIA', href: '/game/ideologia', icon: Compass }, // ✅ NOVO ITEM AQUI
       { label: 'PROJETOS', href: '/game/projects', icon: FlaskConical },
       { label: 'REGIÕES', href: '/game/regioes', icon: MapPin },
       { label: 'CONFIGURAÇÕES', href: '/game/configuracoes', icon: Settings },
-      // ❌ PASSAPORTE REMOVIDO
     ]
   },
   {
@@ -73,7 +71,6 @@ const MENU_GROUPS: MenuGroup[] = [
     title: 'Global Feed',
     icon: Newspaper,
     items: [
-      // ✅ ARTIGOS ALTERADO PARA NEWS
       { label: 'NEWS', href: '/game/feed', icon: Newspaper },
     ]
   },
@@ -83,8 +80,7 @@ const MENU_GROUPS: MenuGroup[] = [
     icon: Coins,
     items: [
       { label: 'ORÇAMENTO', href: '/game/orcamento', icon: Banknote },
-      { label: 'ARMAZÉM', href: '/game/armazem', icon: Package },
-      { label: 'PRODUÇÃO', href: '/game/eco', icon: Briefcase }, 
+      { label: 'CONTROLE', href: '/game/eco', icon: Briefcase }, 
     ]
   },
 ]

@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
 import { 
   Eye, EyeOff, Loader2, Check, Globe, Shield, Users, 
-  Coins, MapPin, BookOpen, Crown, TrendingUp, AlertTriangle
+  Coins, MapPin, BookOpen, Crown, AlertTriangle
 } from 'lucide-react'
 
 // Importa o mapa dinamicamente
@@ -22,6 +22,7 @@ type CountryData = {
   is_active: boolean
   flag_emoji: string
   flag_url?: string | null // ✅ Adicionado flag_url na raiz do país
+  capital?: string | null
   terrain: string
   language: string
   religion: string
@@ -51,7 +52,7 @@ export default function CadastroPage() {
       const { data, error } = await supabase
         .from('countries')
         .select(`
-          id, name, is_active, flag_emoji, flag_url, terrain, language, religion, state_structure,
+          id, name, is_active, flag_emoji, flag_url, capital, terrain, language, religion, state_structure,
           economy ( money, revenue ),
           regions ( population )
         `)
@@ -108,14 +109,18 @@ export default function CadastroPage() {
     return num.toString()
   }
 
-  const selectedCountryPop = selectedCountry?.regions?.reduce((acc, r) => acc + (r.population || 0), 0) || 0
+  const selectedCountryPop = selectedCountry?.regions?.reduce(
+    (acc, region) => acc + Number(region.population || 0),
+    0,
+  ) || 0
+  const selectedCountryRegions = selectedCountry?.regions?.length || 0
 
   return (
-    <div className="min-h-screen bg-[#0a0f18] flex flex-col pt-8 pb-8">
+    <div className="min-h-screen bg-[#0a0f18] flex flex-col px-3 py-5 sm:px-6 lg:px-8 xl:px-10">
       
       {/* Header */}
-      <div className="text-center mb-6 shrink-0">
-        <h1 className="text-3xl font-black text-white tracking-tight drop-shadow-md">labrador</h1>
+      <div className="text-center mb-5 sm:mb-7 shrink-0">
+        <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight drop-shadow-md">labrador</h1>
         <p className="text-white/60 text-sm mt-1">Crie sua conta e escolha seu país</p>
         
         {/* Progresso */}
@@ -127,7 +132,7 @@ export default function CadastroPage() {
 
       {/* PASSO 1: CONTA */}
       {step === 1 && (
-        <div className="w-full max-w-md mx-auto px-4 flex flex-col gap-4 bg-surface-card/80 backdrop-blur-md p-6 sm:p-8 rounded-2xl border border-surface-border shadow-2xl">
+        <div className="w-full max-w-xl mx-auto px-5 sm:px-8 flex flex-col gap-5 bg-surface-card/80 backdrop-blur-md p-6 sm:p-8 rounded-2xl border border-surface-border shadow-2xl">
           <p className="text-white font-semibold text-sm uppercase tracking-widest flex items-center gap-2 mb-2">
             <span className="bg-primary/20 text-primary w-6 h-6 rounded-full flex items-center justify-center text-xs">1</span>
             Sua Conta
@@ -172,17 +177,17 @@ export default function CadastroPage() {
 
       {/* PASSO 2: ESCOLHA DO PAÍS E MAPA */}
       {step === 2 && (
-        <div className="w-full max-w-7xl mx-auto px-4 flex flex-col lg:flex-row gap-6 h-[75vh] min-h-[600px] animate-in fade-in slide-in-from-right-4 duration-300">
+        <div className="w-full max-w-[1800px] mx-auto px-0 sm:px-1 flex flex-col lg:flex-row gap-5 xl:gap-7 h-[calc(100vh-175px)] min-h-[720px] animate-in fade-in slide-in-from-right-4 duration-300">
           
           {/* LADO ESQUERDO: Lista de Cards */}
-          <div className="w-full lg:w-4/12 bg-surface-card border border-surface-border rounded-2xl flex flex-col overflow-hidden shadow-2xl">
-            <div className="p-4 border-b border-surface-border bg-black/20 shrink-0">
+          <div className="w-full lg:w-[32%] xl:w-[29%] bg-surface-card border border-surface-border rounded-2xl flex flex-col overflow-hidden shadow-2xl">
+            <div className="p-5 border-b border-surface-border bg-black/20 shrink-0">
               <p className="text-white font-bold text-sm uppercase tracking-widest flex items-center gap-2">
                 <Globe size={16} className="text-primary" /> Territórios
               </p>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2 custom-scrollbar bg-[#0A0F1C]">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3 custom-scrollbar bg-[#0A0F1C]">
               {loadingCountries ? (
                 <div className="flex items-center justify-center py-10"><Loader2 className="animate-spin text-primary" size={28} /></div>
               ) : countries.length === 0 ? (
@@ -194,7 +199,7 @@ export default function CadastroPage() {
                   <button
                     key={c.id}
                     onClick={() => setSelectedCountry(c)} 
-                    className={`flex items-center gap-3 p-3 rounded-xl border transition-all text-left group ${
+                    className={`flex items-center gap-4 p-4 rounded-xl border transition-all text-left group ${
                       selectedCountry?.id === c.id
                         ? 'bg-primary/20 border-primary shadow-[0_0_15px_rgba(59,130,246,0.3)]'
                         : c.is_active 
@@ -202,11 +207,11 @@ export default function CadastroPage() {
                           : 'bg-surface-input border-surface-border hover:border-primary/50 hover:bg-white/5'
                     }`}
                   >
-                    <div className={`w-10 h-10 rounded-full overflow-hidden border border-white/10 shrink-0 flex items-center justify-center bg-black/50 group-hover:scale-105 transition-transform ${selectedCountry?.id === c.id ? 'border-primary' : ''}`}>
+                    <div className={`w-12 h-12 rounded-full overflow-hidden border border-white/10 shrink-0 flex items-center justify-center bg-black/50 group-hover:scale-105 transition-transform ${selectedCountry?.id === c.id ? 'border-primary' : ''}`}>
                       {getFlagDisplay(c)}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-white font-bold text-sm truncate">{c.name}</p>
+                      <p className="text-white font-bold text-[15px] truncate">{c.name}</p>
                       <p className={`text-[10px] font-mono uppercase tracking-wider ${c.is_active ? 'text-red-400' : 'text-green-400'}`}>
                         {c.is_active ? 'Ocupado' : 'Disponível'}
                       </p>
@@ -219,15 +224,15 @@ export default function CadastroPage() {
           </div>
 
           {/* LADO DIREITO: Mapa e Detalhes */}
-          <div className="w-full lg:w-8/12 flex flex-col gap-4 h-full">
+          <div className="w-full lg:w-[68%] xl:w-[71%] flex flex-col gap-5 h-full min-h-0">
             
-            {/* Mapa - ✅ REMOVIDO focusCountryName */}
-            <div className="w-full h-64 shrink-0 bg-surface-card border border-surface-border rounded-2xl overflow-hidden shadow-2xl relative z-0">
+            {/* Mapa ampliado — o componente continua sendo carregado sem SSR */}
+            <div className="w-full h-[42vh] min-h-[420px] max-h-[620px] shrink-0 bg-surface-card border border-surface-border rounded-2xl overflow-hidden shadow-2xl relative z-0">
                <DynamicMap />
             </div>
 
             {/* Informações e Confirmação */}
-            <div className="flex-1 bg-surface-card border border-surface-border rounded-2xl p-6 flex flex-col shadow-2xl overflow-y-auto custom-scrollbar relative">
+            <div className="flex-1 min-h-[300px] bg-surface-card border border-surface-border rounded-2xl p-7 sm:p-8 flex flex-col shadow-2xl overflow-y-auto custom-scrollbar relative">
               {selectedCountry ? (
                 <div className="flex flex-col h-full animate-in fade-in zoom-in-95 duration-200">
                   
@@ -243,14 +248,18 @@ export default function CadastroPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-                    <StatBox icon={<Users size={14}/>} label="População" value={formatNumber(selectedCountryPop)} />
-                    <StatBox icon={<Coins size={14}/>} label="Tesouro" value={formatNumber(selectedCountry.economy?.money)} />
-                    <StatBox icon={<TrendingUp size={14}/>} label="Receita" value={formatNumber(selectedCountry.economy?.revenue)} />
-                    <StatBox icon={<MapPin size={14}/>} label="Terreno" value={selectedCountry.terrain || 'N/A'} />
-                    <StatBox icon={<Globe size={14}/>} label="Idioma" value={selectedCountry.language || 'N/A'} />
-                    <StatBox icon={<BookOpen size={14}/>} label="Religião" value={selectedCountry.religion || 'N/A'} />
-                    <StatBox icon={<Shield size={14}/>} label="Estrutura" value={selectedCountry.state_structure || 'N/A'} />
+                  <div className="mb-5">
+                    <p className="mb-3 text-[10px] font-black uppercase tracking-[0.2em] text-white/45">
+                      Dados principais
+                    </p>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      <StatBox icon={<Users size={14}/>} label="População" value={formatNumber(selectedCountryPop)} />
+                      <StatBox icon={<Globe size={14}/>} label="Regiões" value={selectedCountryRegions} />
+                      <StatBox icon={<Coins size={14}/>} label="Tesouro" value={formatNumber(selectedCountry.economy?.money)} />
+                      <StatBox icon={<MapPin size={14}/>} label="Terreno" value={selectedCountry.terrain || 'N/A'} />
+                      <StatBox icon={<Shield size={14}/>} label="Sistema" value={selectedCountry.state_structure || 'N/A'} />
+                      <StatBox icon={<MapPin size={14}/>} label="Capital" value={selectedCountry.capital || 'N/A'} />
+                    </div>
                   </div>
 
                   {/* Lógica de disponibilidade e confirmação */}
@@ -300,7 +309,7 @@ export default function CadastroPage() {
         </div>
       )}
 
-      <p className="text-center text-white/80 text-sm mt-4">
+      <p className="text-center text-white/80 text-sm mt-4 pb-2">
         Já tem conta?{' '}
         <Link href="/auth/login" className="text-primary-light font-bold hover:text-white transition-colors">
           Entrar

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef, useCallback } from 'react'
 import { supabase } from '@/lib/supabase/client'
 
 export interface WorldStats {
@@ -10,60 +10,132 @@ export interface WorldStats {
   total_population: number
 }
 
+const PAGE_SIZE = 1000
+
+type PageResult<T> = {
+  data: T[] | null
+  error: any
+}
+
+async function fetchAllPages<T>(
+  fetchPage: (from: number, to: number) => Promise<PageResult<T>>,
+): Promise<T[]> {
+  const rows: T[] = []
+  let from = 0
+
+  while (true) {
+    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1)
+    if (error) throw error
+
+    const page = data ?? []
+    rows.push(...page)
+
+    if (page.length < PAGE_SIZE) break
+    from += PAGE_SIZE
+  }
+
+  return rows
+}
+
 export function useWorldStats() {
   const [stats, setStats] = useState<WorldStats | null>(null)
   const [loading, setLoading] = useState(true)
+  const fetchingRef = useRef(false)
+
+  const fetchStats = useCallback(async (silent = false) => {
+    if (fetchingRef.current) return
+    fetchingRef.current = true
+    if (!silent) setLoading(true)
+
+    try {
+      // O limite máximo do PostgREST pode ser 1.000 linhas. Por isso,
+      // cada tabela é lida em páginas, sem perder as linhas seguintes.
+      const [countries, regions, buildings, economy] = await Promise.all([
+        fetchAllPages((from, to) =>
+          supabase.from('countries').select('id, is_active').range(from, to),
+        ),
+        fetchAllPages((from, to) =>
+          supabase.from('regions').select('id, population').range(from, to),
+        ),
+        fetchAllPages((from, to) =>
+          supabase
+            .from('buildings')
+            .select('quantity, is_active, is_built')
+            .range(from, to),
+        ),
+        fetchAllPages((from, to) =>
+          supabase
+            .from('economy')
+            .select('country_id, money')
+            .range(from, to),
+        ),
+      ])
+
+      const totalBuildings = buildings.reduce((sum, b: any) => {
+        // Cada linha pode representar mais de uma unidade construída.
+        const quantity = Number(b.quantity)
+        return sum + (Number.isFinite(quantity) && quantity > 0 ? quantity : 1)
+      }, 0)
+
+      // O total mundial considera todos os países cadastrados. Não usamos
+      // is_active aqui, pois esse campo pode ser false mesmo para um país
+      // válido ainda não selecionado por um jogador.
+      const countryIds = new Set(
+        countries.map((country: any) => Number(country.id)),
+      )
+
+      const totalMoney = economy.reduce((sum, economyRow: any) => {
+        const countryId = Number(economyRow.country_id)
+        if (!countryIds.has(countryId)) return sum
+        return sum + (Number(economyRow.money) || 0)
+      }, 0)
+
+      // ✅ CORREÇÃO: Somando a população a partir da tabela de regiões
+      const totalPop = regions.reduce(
+        (sum, r: any) => sum + (Number(r.population) || 0),
+        0,
+      )
+
+      setStats({
+        total_countries: countries.length,
+        active_countries: countries.filter((c: any) => c.is_active).length,
+        total_regions: regions.length,
+        total_buildings:  totalBuildings,
+        total_money:      totalMoney,
+        total_population: totalPop,
+      })
+    } catch (err) {
+      console.error('Erro ao buscar estatísticas mundiais:', err)
+    } finally {
+      setLoading(false)
+      fetchingRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
-    async function fetchStats() {
-      try {
-        // ✅ CORREÇÃO 1: Conta os países sem baixar as linhas
-        const { count: totalCountries } = await supabase
-          .from('countries')
-          .select('*', { count: 'exact', head: true })
-
-        // ✅ Conta os países ativos
-        const { count: activeCountries } = await supabase
-          .from('countries')
-          .select('*', { count: 'exact', head: true })
-          .eq('is_active', true)
-
-        // ✅ CORREÇÃO 2: Conta as regiões (Aqui estava o bug do 1000)
-        const { count: totalRegions } = await supabase
-          .from('regions')
-          .select('*', { count: 'exact', head: true })
-
-        // ✅ Conta os prédios
-        const { count: totalBuildings } = await supabase
-          .from('buildings')
-          .select('*', { count: 'exact', head: true })
-          .eq('is_built', true)
-
-        // Para o dinheiro e população, ainda precisamos somar as linhas.
-        // Como economy tem no máximo 82 linhas (1 por país), não estoura o limite.
-        const { data: economyData } = await supabase.from('economy').select('money')
-        const totalMoney = economyData?.reduce((acc, e) => acc + (e.money || 0), 0) || 0
-
-        const { data: regionsData } = await supabase.from('regions').select('population')
-        const totalPopulation = regionsData?.reduce((acc, r) => acc + (r.population || 0), 0) || 0
-
-        setStats({
-          total_countries: totalCountries || 0,
-          active_countries: activeCountries || 0,
-          total_regions: totalRegions || 0,
-          total_buildings: totalBuildings || 0,
-          total_money: totalMoney,
-          total_population: totalPopulation
-        })
-      } catch (err) {
-        console.error('Erro ao buscar estatísticas:', err)
-      } finally {
-        setLoading(false)
-      }
-    }
-
     fetchStats()
-  }, [])
+
+    // Fallback para ambientes em que o Realtime do Supabase não está habilitado.
+    const interval = window.setInterval(() => {
+      fetchStats(true)
+    }, 15000)
+
+    const channel = supabase
+      .channel('world-stats-buildings')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'buildings' },
+        () => {
+          fetchStats(true)
+        },
+      )
+      .subscribe()
+
+    return () => {
+      window.clearInterval(interval)
+      supabase.removeChannel(channel)
+    }
+  }, [fetchStats])
 
   return { stats, loading }
 }

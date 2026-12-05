@@ -1,6 +1,6 @@
 'use client'
 
-// hooks/useParliament.ts - V10 FINAL (Sem any, sem erros de TS)
+// hooks/useParliament.ts - V11 FINAL (Garantia automática na Origem)
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
@@ -147,11 +147,13 @@ export function useParliament() {
     const law = catalog.find(l => l.id === lawCatalogId)
     if (!law) return { success: false, error: 'Lei não encontrada' }
 
-    // Validação prévia
+    // Validação prévia (Removida a exigência do pledgedRegionId)
     if (lawCatalogId === 2 && !target?.text) return { success: false, error: 'Nome não especificado' }
     if (lawCatalogId === 3 && !target?.text) return { success: false, error: 'Nome da região não especificado' }
     if (lawCatalogId === 4 && !target?.regionId) return { success: false, error: 'Região não especificada' }
-    if (lawCatalogId === 8 && (!target?.countryId || !target?.regionId || !target?.enemyRegionId || !target?.pledgedRegionId)) return { success: false, error: 'Preencha todos os dados da guerra (incluindo garantia)' }
+    if (lawCatalogId === 8 && (!target?.countryId || !target?.regionId || !target?.enemyRegionId)) {
+      return { success: false, error: 'Preencha todos os dados da guerra (país alvo, sua região e região inimiga).' }
+    }
     if ([9, 10, 12].includes(lawCatalogId) && !target?.countryId) return { success: false, error: 'País alvo não especificado' }
     if (lawCatalogId === 11 && (!target?.warId || !target?.text)) return { success: false, error: 'Selecione a guerra e o lado' }
     if (lawCatalogId === 13 && !target?.text) return { success: false, error: 'Regime não especificado' }
@@ -168,12 +170,11 @@ export function useParliament() {
       return { success: false, error: errMsg, requiresForce: true, forceCost }
     }
 
-    // Se a coalizão tem maioria, a lei passa direto
+    // Se a coalizão tem maioria, a lei passa direto (Removido o pledged_region_id)
     const params = {
       target_country_id: target?.countryId || null,
       target_region_id: target?.regionId || null,
       target_enemy_region_id: target?.enemyRegionId || null,
-      pledged_region_id: target?.pledgedRegionId || null,
       target_war_id: target?.warId || null,
       target_text: target?.text || null,
       target_tax_type: target?.taxType || null,
@@ -249,7 +250,6 @@ export function useParliament() {
         target_country_id: target?.countryId || null,
         target_region_id: target?.regionId || null,
         target_enemy_region_id: target?.enemyRegionId || null,
-        pledged_region_id: target?.pledgedRegionId || null,
         target_war_id: target?.warId || null,
         target_text: target?.text || null,
         target_tax_type: target?.taxType || null,
@@ -294,14 +294,13 @@ export function useParliament() {
     }
   }
 
-  // ✅ AGORA O FRONTEND É SÓ UM MENSAGEIRO PARA O BANCO (RPC) E SEM ERROS DE TS
+  // ✅ O FRONTEND É SÓ UM MENSAGEIRO PARA O BANCO (RPC)
   async function executeLawEffect(
     lawId: string,
     params: any
   ): Promise<{ success: boolean; message?: string; error?: string }> {
     if (!country?.id) return { success: false, error: 'País não encontrado' }
 
-    // CORREÇÃO DO ERRO DO TYPESCRIPT: Extraindo o ID sem mutar variáveis
     let lawCatalogId: number | undefined
 
     const existingLaw = laws.find(l => l.id === lawId)
@@ -327,9 +326,9 @@ export function useParliament() {
         new_name: params.target_text,
         region_id: params.target_region_id,
         target_country_id: params.target_country_id,
-        origin_region_id: params.target_region_id, 
+        origin_region_id: params.target_region_id, // A sua região (para guerra)
         target_region_id: params.target_enemy_region_id,
-        pledged_region_id: params.pledged_region_id,
+        pledged_region_id: params.target_region_id, // ✅ A garantia agora é automaticamente a sua região de origem
         tax_type: params.target_tax_type,
         tax_value: params.target_tax_value,
         war_id: params.target_war_id,

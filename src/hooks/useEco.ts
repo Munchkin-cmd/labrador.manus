@@ -46,16 +46,16 @@ export function useEco() {
   const [economy, setEconomy] = useState<Economy | null>(null)
   const [countryData, setCountryData] = useState<Country | null>(null)
   
-  // ✅ NOVOS ESTADOS: Fila de produção e catálogo de equipamentos
   const [militaryProduction, setMilitaryProduction] = useState<MilitaryProduction[]>([])
   const [equipmentCatalog, setEquipmentCatalog] = useState<EquipmentCatalogRow[]>([])
+  
+  const [economyRpc, setEconomyRpc] = useState<any>(null)
   
   const [error, setError] = useState<string | null>(null)
 
   const fetchingRef = useRef(false)
   const lastLoadedIdRef = useRef<number | null>(null)
 
-  // ✅ NOVO: Função para o banco entregar as produções que já terminaram
   const deliverCompletedItems = useCallback(async () => {
     if (!countryId) return
     await supabase.rpc('deliver_completed_items')
@@ -63,7 +63,7 @@ export function useEco() {
 
   const fetchAll = useCallback(async (isBackground = false, force = false) => {
     if (!countryId) {
-      setRegions([]); setBuildings([]); setCatalog([]); setEconomy(null); setCountryData(null); setMilitaryProduction([]); setEquipmentCatalog([]); setLoading(false)
+      setRegions([]); setBuildings([]); setCatalog([]); setEconomy(null); setCountryData(null); setMilitaryProduction([]); setEquipmentCatalog([]); setEconomyRpc(null); setLoading(false)
       return
     }
 
@@ -74,19 +74,22 @@ export function useEco() {
     setError(null)
 
     try {
-      // 1. Entrega o que já terminou antes de puxar os dados
       await deliverCompletedItems()
 
-      const [eRes, cRes, rRes, catRes, bRes, prodRes, eqCatRes] = await Promise.all([
+      const [eRes, cRes, rRes, catRes, bRes, prodRes, eqCatRes, rpcRes] = await Promise.all([
         supabase.from('economy').select('*').eq('country_id', countryId).maybeSingle(),
         supabase.from('countries').select('*').eq('id', countryId).maybeSingle(),
         supabase.from('regions').select('*').eq('country_id', countryId).order('name'),
         supabase.from('building_catalog').select('*').order('category'),
         supabase.from('buildings').select('*').eq('country_id', countryId).limit(10000),
-        // ✅ NOVO: Busca a fila de produção
         supabase.from('military_production').select('*').eq('country_id', countryId).eq('is_delivered', false).order('finished_at'),
-        // ✅ NOVO: Busca o catálogo de equipamentos
-        supabase.from('equipment_catalog').select('*')
+        supabase.from('equipment_catalog').select('*'),
+        // ✅ CORREÇÃO: Adicionado o p_force: false para o Supabase não dar erro 400
+        supabase.rpc('process_country_economy', { 
+          p_country_id: countryId, 
+          p_force: false, 
+          p_preview: true 
+        })
       ])
 
       if (eRes.error) throw eRes.error
@@ -96,6 +99,10 @@ export function useEco() {
       if (bRes.error) throw bRes.error
       if (prodRes.error) throw prodRes.error
       if (eqCatRes.error) throw eqCatRes.error
+      
+      // ✅ TRAVA: Se a RPC falhar, nós avisamos o React para parar o loading
+      if (rpcRes.error) throw new Error(rpcRes.error.message)
+      if (!rpcRes.data) throw new Error('A RPC de economia não retornou dados.')
 
       setEconomy(eRes.data || null)
       setCountryData(cRes.data || null)
@@ -109,7 +116,6 @@ export function useEco() {
       })
       setBuildings(bWithCat)
 
-      // Cruza a produção com o catálogo para mostrar o nome correto na tela
       const prodWithCat: MilitaryProduction[] = (prodRes.data || []).map((prod: MilitaryProductionRow) => {
         const equip = (eqCatRes.data || []).find(e => e.type === prod.unit_type)
         return { ...prod, equipment_catalog: equip }
@@ -117,6 +123,7 @@ export function useEco() {
       
       setMilitaryProduction(prodWithCat)
       setEquipmentCatalog(eqCatRes.data || [])
+      setEconomyRpc(rpcRes.data)
 
     } catch (err: any) {
       setError(err.message)
@@ -138,33 +145,20 @@ export function useEco() {
     }
   }, [countryId, fetchAll])
 
-  // Polling para atualizar a economia, prédios e fila de produção a cada 30s
   useEffect(() => {
     if (!countryId) return
-
     const interval = setInterval(async () => {
       await fetchAll(true, true)
     }, 30000)
-
     return () => clearInterval(interval)
   }, [countryId, fetchAll])
 
-  async function build(
-    regionId: string,
-    buildingType: string,
-    quantity: number = 1
-  ): Promise<RpcResult> {
+  async function build(regionId: string, buildingType: string, quantity: number = 1): Promise<RpcResult> {
     if (!countryId) return { success: false, error: 'País não encontrado' }
 
     try {
-      const buildingsInRegionCategory = buildings.filter(
-        b => b.region_id === regionId && b.building_type === buildingType
-      )
-
-      const currentQty = buildingsInRegionCategory.reduce(
-        (acc, b) => acc + Number(b.quantity || 1), 
-        0
-      )
+      const buildingsInRegionCategory = buildings.filter(b => b.region_id === regionId && b.building_type === buildingType)
+      const currentQty = buildingsInRegionCategory.reduce((acc, b) => acc + Number(b.quantity || 1), 0)
 
       if (currentQty + quantity > 7) {
         return { success: false, error: `Limite de 7 edifícios por região. Você já tem ${currentQty}.` }
@@ -177,28 +171,20 @@ export function useEco() {
         p_quantity: quantity,
       })
 
-      if (error) {
-        console.error('Erro no RPC construct_building:', error)
-        return { success: false, error: error.message }
-      }
+      if (error) return { success: false, error: error.message }
 
       lastLoadedIdRef.current = null
       await fetchAll(true, true)
-
-      return (data as RpcResult) ?? { success: false, error: 'Erro desconhecido no RPC' }
+      return (data as RpcResult) ?? { success: false, error: 'Erro desconhecido' }
     } catch (err: any) {
       return { success: false, error: err.message }
     }
   }
 
-  async function produceEquipment(
-    unitType: string,
-    quantity: number = 1
-  ): Promise<RpcResult> {
+  async function produceEquipment(unitType: string, quantity: number = 1): Promise<RpcResult> {
     if (!countryId) return { success: false, error: 'País não encontrado' }
 
     try {
-      // ✅ CORREÇÃO: p_unit_type em vez de p_equip_type
       const { data, error } = await supabase.rpc('produce_equipment', {
         p_country_id: countryId,
         p_unit_type: unitType,
@@ -209,7 +195,6 @@ export function useEco() {
 
       lastLoadedIdRef.current = null
       await fetchAll(true, true)
-
       return (data as RpcResult) ?? { success: false, error: 'Erro desconhecido' }
     } catch (err: any) {
       return { success: false, error: err.message }
@@ -222,17 +207,7 @@ export function useEco() {
   }, [fetchAll])
 
   return {
-    economy,
-    regions,
-    buildings,
-    catalog,
-    countryData,
-    militaryProduction, // ✅ Exportado
-    equipmentCatalog,   // ✅ Exportado
-    loading,
-    error,
-    build,
-    produceEquipment,
-    refetch,
+    economy, regions, buildings, catalog, countryData, militaryProduction, equipmentCatalog, economyRpc,
+    loading, error, build, produceEquipment, refetch,
   }
 }

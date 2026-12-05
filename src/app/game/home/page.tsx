@@ -5,14 +5,34 @@ import Link from 'next/link'
 import { useAuthStore } from '@/store/authStore'
 import { useCountry } from '@/hooks/useCountry'
 import { useWorldStats } from '@/hooks/useWorldStats'
-import { useWar, War } from '@/hooks/useWar' // ✅ Importação adicionada
+import { useWar, War } from '@/hooks/useWar'
+import { useBriefing } from '@/hooks/useMenu' 
+import { formatTime } from '@/utils/format'
 import { supabase } from '@/lib/supabase/client'
 import CountryBanner from '@/components/home/CountryBanner'
 import { WorldStatsCarousel } from '@/components/home/StatsCarousel'
 import GlobalChat from '@/components/home/GlobalChat'
 import TrustBar from '@/components/home/TrustBar'
 import { useRouter } from 'next/navigation'
-import { ShieldAlert, Handshake, Ban, Swords, ArrowRight, MapPin } from 'lucide-react'
+import { 
+  ShieldAlert, Handshake, Ban, Swords, ArrowRight, MapPin, 
+  Bell, CheckCircle2, Check, X, BellRing
+} from 'lucide-react'
+
+// ✅ Configuração visual das notificações
+const TYPE_CONFIG: Record<string, { emoji: string; color: string }> = {
+  war:      { emoji: '⚔️', color: 'border-red-500/30 bg-red-500/10 text-red-400' },
+  alliance: { emoji: '🤝', color: 'border-green-500/30 bg-green-500/10 text-green-400' },
+  embargo:  { emoji: '🚢', color: 'border-orange-500/30 bg-orange-500/10 text-orange-400' },
+  sanction: { emoji: '🚫', color: 'border-orange-400/30 bg-orange-400/10 text-orange-300' },
+  market:   { emoji: '📦', color: 'border-blue-500/30 bg-blue-500/10 text-blue-400' },
+  system:   { emoji: '⚙️', color: 'border-surface-border bg-surface-input text-white/80' },
+  article:  { emoji: '📰', color: 'border-purple-500/30 bg-purple-500/10 text-purple-400' },
+  law:      { emoji: '⚖️', color: 'border-yellow-500/30 bg-yellow-500/10 text-yellow-400' },
+  sabotage: { emoji: '🕵️', color: 'border-red-400/30 bg-red-400/10 text-red-300' },
+  diplomacy: { emoji: '📨', color: 'border-blue-400/30 bg-blue-400/10 text-blue-300' },
+  message:   { emoji: '✉️', color: 'border-blue-400/30 bg-blue-400/10 text-blue-300' },
+}
 
 type CountryInfo = {
   id: number
@@ -27,19 +47,28 @@ export default function HomePage() {
   
   const { data: country, economy, profile, loading: loadingCountry } = useCountry()
   const { stats, loading: loadingWorld } = useWorldStats()
-  const { myWars, loading: loadingWars } = useWar() // ✅ Hook das guerras
+  const { myWars, loading: loadingWars } = useWar()
+  
+  // ✅ Hook do Briefing
+  const { notifications, markRead, markAllRead, handleProposalAction, loading: loadingBriefing } = useBriefing()
 
-  // ✅ Estados para a Diplomacia
+  // ✅ Estados da Home
   const [allies, setAllies] = useState<CountryInfo[]>([])
   const [sanctionsApplied, setSanctionsApplied] = useState<CountryInfo[]>([])
   const [sanctionsReceived, setSanctionsReceived] = useState<CountryInfo[]>([])
   const [loadingDiplomacy, setLoadingDiplomacy] = useState(true)
 
+  // ✅ Estados do Briefing
+  const [showBriefingModal, setShowBriefingModal] = useState(false)
+  const [processingId, setProcessingId] = useState<string | null>(null)
+
+  const unreadCount = notifications.filter((n: any) => !n.is_read).length
+
   useEffect(() => {
     if (!user) router.replace('/auth/login')
   }, [user, router])
 
-  // ✅ Busca dados diplomáticos para a Home
+  // ✅ Busca dados diplomáticos
   const fetchDiplomacy = useCallback(async () => {
     if (!country?.id) return
     const currentId = country.id
@@ -94,6 +123,22 @@ export default function HomePage() {
     fetchDiplomacy()
   }, [fetchDiplomacy])
 
+  // ✅ Processa ações de diplomatas (Aceitar/Recusar)
+  const handleAction = async (e: React.MouseEvent, notification: any, action: 'accept' | 'reject') => {
+    e.stopPropagation()
+    setProcessingId(notification.id)
+    
+    const result = await handleProposalAction(notification.id, action)
+    
+    setProcessingId(null)
+
+    if (result.success) {
+      window.location.reload()
+    } else {
+      alert(result.error || 'Erro ao processar proposta')
+    }
+  }
+
   if (loadingCountry) {
     return (
       <div className="flex-1 flex items-center justify-center min-h-[60vh]">
@@ -118,8 +163,67 @@ export default function HomePage() {
     )
   }
 
+  // Componente interno para renderizar o card de notificação
+  const NotificationCard = ({ n, isCompact = false }: { n: any, isCompact?: boolean }) => {
+    const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system
+    const isRead = n.is_read
+
+    return (
+      <div
+        onClick={() => !isRead && n.type !== 'diplomacy' && markRead(n.id)}
+        className={`border rounded-xl p-4 transition-all duration-300 cursor-pointer ${
+          isRead
+            ? 'opacity-50 border-surface-border bg-surface-card grayscale-[40%]'
+            : 'opacity-100 border-primary bg-primary/10 shadow-lg hover:border-primary/80'
+        } ${cfg.color}`}
+      >
+        <div className="flex items-start gap-3">
+          <span className="text-xl flex-shrink-0 mt-0.5">{cfg.emoji}</span>
+          
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <p className={`font-bold text-xs uppercase tracking-wider truncate ${isRead ? 'text-white/70' : 'text-white'}`}>
+                {n.title}
+              </p>
+              <span className="text-white/30 text-[10px] font-mono flex-shrink-0">{formatTime(n.created_at)}</span>
+            </div>
+            
+            <p className={`text-xs leading-relaxed ${isCompact ? 'line-clamp-2' : ''} ${isRead ? 'text-white/40' : 'text-white/80'}`}>
+              {n.message}
+            </p>
+
+            {n.type === 'diplomacy' && !isRead && !isCompact && (
+              <div className="flex gap-3 mt-4 pt-3 border-t border-surface-border/50">
+                <button
+                  onClick={(e) => handleAction(e, n, 'accept')}
+                  disabled={processingId === n.id}
+                  className="flex-1 bg-green-500/10 hover:bg-green-500/20 text-green-400 border border-green-500/30 font-bold py-2 rounded-md text-[10px] uppercase tracking-widest transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  {processingId === n.id ? 'Processando...' : <><Check size={14} /> Aceitar</>}
+                </button>
+                <button
+                  onClick={(e) => handleAction(e, n, 'reject')}
+                  disabled={processingId === n.id}
+                  className="flex-1 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 font-bold py-2 rounded-md text-[10px] uppercase tracking-widest transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  {processingId === n.id ? 'Processando...' : <><X size={14} /> Recusar</>}
+                </button>
+              </div>
+            )}
+          </div>
+          
+          {!isRead && n.type !== 'diplomacy' && (
+            <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-2 animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]" />
+          )}
+          {isRead && (
+            <CheckCircle2 size={16} className="text-white/20 flex-shrink-0 mt-1.5" />
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
-    // ✅ pt-68 para manter o espaçamento do header
     <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-68 pb-10">
 
       {/* ── 1. Banner principal ── */}
@@ -158,7 +262,51 @@ export default function HomePage() {
 
       <Divider />
 
-      {/* ── 5. Painel Diplomático ── */}
+      {/* ✅ NOVO: 5. Briefing (Notificações) */}
+      <div className="flex flex-col">
+        <div className="flex items-center justify-between mb-2 pl-1">
+          <div className="flex items-center gap-2">
+            <div className="w-1 h-3 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
+            <p className="text-[10px] font-bold tracking-widest text-white uppercase font-mono flex items-center gap-1.5">
+              <BellRing size={14} className="text-primary" /> Briefing
+            </p>
+            {unreadCount > 0 && (
+              <span className="bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full animate-pulse">
+                {unreadCount} novas
+              </span>
+            )}
+          </div>
+          
+          <button 
+            onClick={() => setShowBriefingModal(true)}
+            className="text-[10px] font-bold text-primary hover:text-primary-light transition-colors flex items-center gap-1 bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded-full uppercase tracking-wider"
+          >
+            Ver Todas <ArrowRight size={12} />
+          </button>
+        </div>
+
+        <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg">
+          {loadingBriefing ? (
+            <div className="h-20 animate-pulse bg-surface-input rounded-lg" />
+          ) : notifications.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-6 text-center">
+              <Bell size={32} className="text-white/10 mb-2" />
+              <p className="text-white/40 text-xs font-mono uppercase tracking-widest">Nenhuma notificação pendente</p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {/* ✅ MOSTRANDO APENAS 1 NOTIFICAÇÃO NA PREVIEW */}
+              {notifications.slice(0, 1).map((n: any) => (
+                <NotificationCard key={n.id} n={n} isCompact={true} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Divider />
+
+      {/* ── 6. Painel Diplomático ── */}
       <div className="flex flex-col">
         <div className="flex items-center gap-2 mb-2 pl-1">
           <div className="w-1 h-3 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
@@ -253,12 +401,12 @@ export default function HomePage() {
 
       <Divider />
 
-      {/* ── 6. Chat Global ── */}
+      {/* ── 7. Chat Global ── */}
       <GlobalChat />
 
       <Divider />
 
-      {/* ── 7. Minhas Guerras Ativas (NOVO) ── */}
+      {/* ── 8. Minhas Guerras Ativas ── */}
       <div className="flex flex-col mt-2">
         <div className="flex items-center justify-between mb-3 pl-1">
           <div className="flex items-center gap-2">
@@ -282,7 +430,6 @@ export default function HomePage() {
           ) : (
             <div className="flex flex-col gap-3">
               {myWars.slice(0, 3).map((war: War) => {
-                // Calculo rápido do progresso
                 const attDmg = war.damage_to_defender || 0
                 const defDmg = war.damage_to_attacker || 0
                 const totalDmg = attDmg + defDmg
@@ -334,6 +481,54 @@ export default function HomePage() {
           )}
         </div>
       </div>
+
+      {/* ✅ MODAL DE BRIEFING COMPLETO */}
+      {showBriefingModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            
+            <div className="flex justify-between items-center p-4 border-b border-surface-border bg-surface-card">
+              <div className="flex items-center gap-2">
+                <BellRing className="text-primary" size={20} />
+                <h2 className="text-white font-bold text-lg">Briefing Completo</h2>
+                {unreadCount > 0 && (
+                  <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold">
+                    {unreadCount} novas
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-3">
+                {/* ✅ BOTÃO MARCAR TODAS COMO LIDAS COM ÍCONE */}
+                {unreadCount > 0 && (
+                  <button
+                    onClick={markAllRead}
+                    className="flex items-center gap-1.5 text-white/60 hover:text-white text-xs font-bold uppercase tracking-wider transition-colors bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-md border border-white/10"
+                  >
+                    <Check size={14} /> Marcar todas como lidas
+                  </button>
+                )}
+                <button onClick={() => setShowBriefingModal(false)} className="text-white/40 hover:text-white transition-colors bg-black/20 p-2 rounded-full">
+                  <X size={20} />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 overflow-y-auto custom-scrollbar flex flex-col gap-3">
+              {notifications.length === 0 ? (
+                <div className="text-center py-16">
+                  <Bell size={48} className="text-white/10 mx-auto mb-4" />
+                  <p className="text-white/40 font-mono text-sm uppercase tracking-widest">Nenhuma notificação</p>
+                </div>
+              ) : (
+                notifications.map((n: any) => (
+                  <NotificationCard key={n.id} n={n} isCompact={false} />
+                ))
+              )}
+            </div>
+
+          </div>
+        </div>
+      )}
 
     </div>
   )
