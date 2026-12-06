@@ -35,7 +35,6 @@ interface TerritoryMapInfo {
   owner_country_id: number | null
 }
 
-// ✅ Dados de Diplomacia
 interface DiplomacyInfo {
   relation: 'enemy' | 'neutral' | 'ally' | 'friend' | 'none'
   hasEmbassy: boolean
@@ -43,22 +42,7 @@ interface DiplomacyInfo {
   trade: boolean
 }
 
-const TERRAIN_COLORS: Record<string, string> = {
-  planicie:   'bg-green-500/10 text-green-400 border-green-500/30',
-  orogenico:  'bg-surface-input text-white/70 border-surface-border',
-  extremista: 'bg-yellow-500/10 text-yellow-400 border-yellow-500/30',
-  anfibio:    'bg-blue-500/10 text-blue-400 border-blue-500/30',
-}
-
-const TERRAIN_RESOURCES: Record<string, string> = {
-  planicie:   'Madeira · Petróleo · Carvão',
-  orogenico:  'Ouro · Ferro · Urânio',
-  extremista: 'Petróleo · Urânio',
-  anfibio:    'Madeira · Ouro · Petróleo',
-}
-
 export default function MapaTestPage() {
-  // ✅ Adicionado 'user' para pegarmos o ID e atualizar o last_login
   const { user, country: myCountry } = useAuthStore() 
   
   const [countries, setCountries] = useState<CountryInfo[]>([])
@@ -74,23 +58,18 @@ export default function MapaTestPage() {
   const [loading, setLoading] = useState(true)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
-  // ✅ ESTADOS DOS FILTROS
   const [filterTerrain, setFilterTerrain] = useState<string[]>([])
-  const [filterStatus, setFilterStatus] = useState<string[]>([]) // 'player', 'npc', 'online', 'offline'
-  const [filterRelation, setFilterRelation] = useState<string[]>([]) // 'enemy', 'neutral', 'ally', 'friend'
-  const [filterIntl, setFilterIntl] = useState<string[]>([]) // 'embassy', 'none', 'sanctioned', 'trade'
+  const [filterStatus, setFilterStatus] = useState<string[]>([])
+  const [filterRelation, setFilterRelation] = useState<string[]>([])
+  const [filterIntl, setFilterIntl] = useState<string[]>([])
   const [expandedSection, setExpandedSection] = useState<string | null>('terrain')
 
-  // ✅ BUSCA OS DADOS E CRUZA AS INFORMAÇÕES
   useEffect(() => {
     async function fetchData() {
-      // ✅ ATUALIZA O SEU LOGIN ASSIM QUE ENTRA NO MAPA
-      // Isso faz com que você apareça "Online" para os outros jogadores
       if (user?.id) {
         await supabase.from('users').update({ last_login: new Date().toISOString() }).eq('user_id', user.id)
       }
 
-      // 1. Busca Países (Trazendo o last_login dos jogadores)
       const { data: cData } = await supabase.from('countries')
         .select('id, name, slug, flag_emoji, color, capital, terrain, is_active, users(flag_url, last_login)')
         .order('name')
@@ -109,7 +88,6 @@ export default function MapaTestPage() {
         .not('map_key', 'is', null)
       setTerritoryMapInfo((tData as TerritoryMapInfo[]) ?? [])
 
-      // 2. Busca Diplomacia (Se o jogador tiver um país)
       if (myCountry?.id) {
         const { data: dData } = await supabase.from('diplomacy')
           .select('country_a_id, country_b_id, relation_score, status, sanctions_active, has_embassy, trade_agreement')
@@ -140,25 +118,17 @@ export default function MapaTestPage() {
     fetchData()
   }, [myCountry?.id, user?.id])
 
-  // ✅ LÓGICA DE FILTRAGEM AVANÇADA
   const filtered = countries.filter(c => {
     const d = diplomacyMap[c.id]
     
-    // Busca
     if (search && !c.name.toLowerCase().includes(search.toLowerCase()) && !c.capital.toLowerCase().includes(search.toLowerCase())) return false
-
-    // Filtro Terreno
     if (filterTerrain.length > 0 && !filterTerrain.includes(c.terrain)) return false
 
-    // Filtro Status (Player/NPC/Online/Offline)
     if (filterStatus.length > 0) {
       const isPlayer = c.is_active
       const isNPC = !c.is_active
-      
       const userData = Array.isArray(c.users) ? c.users[0] : c.users
       const lastLoginTime = userData?.last_login ? new Date(userData.last_login).getTime() : 0
-      
-      // ✅ Tolerância de 15 minutos
       const isOnline = isPlayer && (Date.now() - lastLoginTime < 15 * 60 * 1000) 
       
       const matchStatus = 
@@ -170,13 +140,11 @@ export default function MapaTestPage() {
       if (!matchStatus) return false
     }
 
-    // Filtro Relações
     if (filterRelation.length > 0) {
       const currentRel = d?.relation || 'neutral'
       if (!filterRelation.includes(currentRel)) return false
     }
 
-    // Filtro Internacional
     if (filterIntl.length > 0) {
       const hasEmbassy = d?.hasEmbassy
       const hasTrade = d?.trade
@@ -214,8 +182,6 @@ export default function MapaTestPage() {
     )
   }, [countries])
 
-  // Só ativamos o filtro visual do mapa quando o usuário realmente filtrou ou pesquisou.
-  // Sem isso, filtered contém todos os países e a Antarctica fica com a opacidade de filtro.
   const isMapFilterActive = Boolean(
     search.trim() ||
     filterTerrain.length > 0 ||
@@ -223,12 +189,6 @@ export default function MapaTestPage() {
     filterRelation.length > 0 ||
     filterIntl.length > 0
   )
-
-  const handleGlobeClick = (nomePais: string) => {
-    const pais = countries.find(c => c.name === nomePais);
-    if (pais) setSelected(prev => prev?.id === pais.id ? null : pais);
-    setIsMenuOpen(false)
-  }
 
   const handleRegionClick = (regionName: string, countryName: string, regionImageUrl?: string | null, regionId?: string | null) => {
     const pais = countries.find(c => c.name === countryName)
@@ -271,7 +231,6 @@ export default function MapaTestPage() {
     setter(prev => prev.includes(value) ? prev.filter(i => i !== value) : [...prev, value])
   }
 
-  // ✅ Componente de Caixa de Filtro
   const FilterBox = ({ title, section, options, active, setActive }: any) => {
     const isExpanded = expandedSection === section
     return (
@@ -310,13 +269,13 @@ export default function MapaTestPage() {
   return (
     <div className="relative flex h-screen w-screen overflow-hidden bg-surface">
       
-      {/* OVERLAY ESCURO */}
+      {/* OVERLAY ESCURO (Z-INDEX ALTO) */}
       {isMenuOpen && (
-        <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm transition-opacity" onClick={() => setIsMenuOpen(false)} />
+        <div className="fixed inset-0 z-[2000] bg-black/60 backdrop-blur-sm transition-opacity" onClick={() => setIsMenuOpen(false)} />
       )}
 
-      {/* PAINEL LATERAL */}
-      <div className={`fixed inset-y-0 left-0 z-50 w-[85%] max-w-[400px] bg-surface-card border-r border-surface-border shadow-2xl transform transition-transform duration-300 ease-in-out ${isMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      {/* PAINEL LATERAL (Z-INDEX ALTO) */}
+      <div className={`fixed inset-y-0 left-0 z-[2100] w-[85%] max-w-[400px] bg-surface-card border-r border-surface-border shadow-2xl transform transition-transform duration-300 ease-in-out ${isMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         
         {/* BOTÃO DE FILTRO */}
         <button 
@@ -330,7 +289,7 @@ export default function MapaTestPage() {
             }
             return nextOpen
           })}
-          className={`absolute top-1/2 -translate-y-1/2 right-0 translate-x-full z-50 py-4 px-1.5 border border-l-0 rounded-r-lg shadow-[4px_0_15px_rgba(0,0,0,0.3)] flex flex-col items-center gap-2 transition-colors duration-300 ${isMenuOpen ? 'bg-primary border-primary text-white' : 'bg-surface-card border-surface-border text-white hover:bg-surface-input'}`}
+          className={`absolute top-1/2 -translate-y-1/2 right-0 translate-x-full z-[2100] py-4 px-1.5 border border-l-0 rounded-r-lg shadow-[4px_0_15px_rgba(0,0,0,0.3)] flex flex-col items-center gap-2 transition-colors duration-300 ${isMenuOpen ? 'bg-primary border-primary text-white' : 'bg-surface-card border-surface-border text-white hover:bg-surface-input'}`}
         >
           <Filter size={18} />
           <span className="text-[9px] font-bold uppercase tracking-widest [writing-mode:vertical-lr] rotate-180">Filtro</span>
@@ -396,13 +355,9 @@ export default function MapaTestPage() {
               {filtered.map(c => {
                 const userData = Array.isArray(c.users) ? c.users[0] : c.users;
                 const flagUrl = userData?.flag_url;
-                
                 const lastLoginTime = userData?.last_login ? new Date(userData.last_login).getTime() : 0;
-                // ✅ Tolerância de 15 minutos para considerar Online
                 const isOnline = c.is_active && (Date.now() - lastLoginTime < 15 * 60 * 1000) 
                 
-                const dInfo = diplomacyMap[c.id];
-
                 return (
                   <button
                     key={c.id}
@@ -424,18 +379,15 @@ export default function MapaTestPage() {
                       </div>
                       
                       <div className="flex flex-col items-end gap-1.5">
-                        {/* TAG PLAYER / NPC */}
                         <span className={`text-[9px] font-bold font-mono uppercase tracking-widest px-2 py-0.5 rounded border ${c.is_active ? 'bg-purple-500/20 text-purple-400 border-purple-500/30' : 'bg-gray-500/20 text-gray-400 border-gray-500/30'}`}>
                           {c.is_active ? 'Player' : 'NPC'}
                         </span>
-                        {/* TAG ONLINE / OFFLINE */}
                         <span className={`text-[9px] font-bold font-mono uppercase tracking-widest flex items-center gap-1 ${isOnline ? 'text-green-400' : 'text-red-400'}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} /> 
                           {isOnline ? 'Online' : 'Offline'}
                         </span>
                       </div>
                     </div>
-
                   </button>
                 )
               })}
@@ -456,59 +408,59 @@ export default function MapaTestPage() {
         />
       </div>
 
-      {/* CABEÇALHO DE ESTADO E REGIÃO */}
+      {/* CABEÇALHO DE ESTADO E REGIÃO (Z-INDEX MENOR) */}
       {!isMenuOpen && (
-      <header className="pointer-events-none absolute left-1/2 top-4 z-[1000] flex w-[min(720px,calc(100%-2rem))] -translate-x-1/2 items-center gap-5 rounded-2xl border border-white/10 bg-black/75 px-5 py-3 text-white shadow-2xl backdrop-blur-xl">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary/70 bg-surface-input text-2xl shadow-[0_0_20px_rgba(59,130,246,0.25)]">
-          {selectedUser?.flag_url ? (
-            <img src={selectedUser.flag_url} alt={selectedName} className="h-full w-full object-cover" />
-          ) : (
-            <span>{selected?.flag_emoji || '◉'}</span>
-          )}
-        </div>
-
-        <div className="grid min-w-0 flex-1 grid-cols-2 divide-x divide-white/10">
-          <div className="min-w-0 pr-5">
-            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-blue-300">Estado</p>
-            {selected?.slug ? (
-              <Link
-                href={`/game/pais/${selected.slug}`}
-                className="pointer-events-auto mt-1 block truncate text-sm font-bold uppercase tracking-wider text-white transition hover:text-primary hover:underline"
-              >
-                {selectedName}
-              </Link>
+        <header className="pointer-events-none absolute left-1/2 top-4 z-[1000] flex w-[min(720px,calc(100%-2rem))] -translate-x-1/2 items-center gap-5 rounded-2xl border border-white/10 bg-black/75 px-5 py-3 text-white shadow-2xl backdrop-blur-xl">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary/70 bg-surface-input text-2xl shadow-[0_0_20px_rgba(59,130,246,0.25)]">
+            {selectedUser?.flag_url ? (
+              <img src={selectedUser.flag_url} alt={selectedName} className="h-full w-full object-cover" />
             ) : (
-              <p className="mt-1 truncate text-sm font-bold uppercase tracking-wider text-white">{selectedName}</p>
+              <span>{selected?.flag_emoji || '◉'}</span>
             )}
           </div>
-          <div className="min-w-0 pl-5">
-            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-blue-300">Região</p>
-            <div className="mt-1 flex items-center gap-2">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary/50 bg-surface-input text-sm">
-                {selectedRegionImage || selectedUser?.flag_url ? (
-                  <img src={selectedRegionImage || selectedUser?.flag_url || ''} alt={selectedRegion} className="h-full w-full object-cover" />
+
+          <div className="grid min-w-0 flex-1 grid-cols-2 divide-x divide-white/10">
+            <div className="min-w-0 pr-5">
+              <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-blue-300">Estado</p>
+              {selected?.slug ? (
+                <Link
+                  href={`/game/pais/${selected.slug}`}
+                  className="pointer-events-auto mt-1 block truncate text-sm font-bold uppercase tracking-wider text-white transition hover:text-primary hover:underline"
+                >
+                  {selectedName}
+                </Link>
+              ) : (
+                <p className="mt-1 truncate text-sm font-bold uppercase tracking-wider text-white">{selectedName}</p>
+              )}
+            </div>
+            <div className="min-w-0 pl-5">
+              <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-blue-300">Região</p>
+              <div className="mt-1 flex items-center gap-2">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary/50 bg-surface-input text-sm">
+                  {selectedRegionImage || selectedUser?.flag_url ? (
+                    <img src={selectedRegionImage || selectedUser?.flag_url || ''} alt={selectedRegion} className="h-full w-full object-cover" />
+                  ) : (
+                    <span aria-hidden="true">🗺️</span>
+                  )}
+                </div>
+                {selectedRegionId && selectedRegion !== 'Selecione uma região' ? (
+                  <Link
+                    href={`/game/regiao/${selectedRegionId}`}
+                    className="pointer-events-auto mt-1 block truncate text-sm font-bold uppercase tracking-wider text-white transition hover:text-primary hover:underline"
+                  >
+                    {selectedRegion}
+                  </Link>
                 ) : (
-                  <span aria-hidden="true">🗺️</span>
+                  <p className="mt-1 truncate text-sm font-bold uppercase tracking-wider text-white">{selectedRegion}</p>
                 )}
               </div>
-            {selectedRegionId && selectedRegion !== 'Selecione uma região' ? (
-              <Link
-                href={`/game/regiao/${selectedRegionId}`}
-                className="pointer-events-auto mt-1 block truncate text-sm font-bold uppercase tracking-wider text-white transition hover:text-primary hover:underline"
-              >
-                {selectedRegion}
-              </Link>
-            ) : (
-              <p className="mt-1 truncate text-sm font-bold uppercase tracking-wider text-white">{selectedRegion}</p>
-            )}
             </div>
           </div>
-        </div>
-      </header>
+        </header>
       )}
 
-      {/* BOTÃO VOLTAR */}
-      <div className="absolute top-4 right-4 z-[1000]">
+      {/* BOTÃO VOLTAR (Z-INDEX ALTO) */}
+      <div className="absolute top-4 right-4 z-[2100]">
         <Link href="/game/home" className="flex items-center gap-2 bg-black/60 hover:bg-black/90 text-white px-4 py-2 rounded-lg border border-white/10 transition-colors backdrop-blur-md text-xs font-bold uppercase tracking-widest">
           <ArrowLeft size={16} /> Voltar
         </Link>

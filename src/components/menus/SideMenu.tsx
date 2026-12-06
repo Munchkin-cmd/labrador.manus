@@ -51,7 +51,7 @@ const MENU_GROUPS: MenuGroup[] = [
       { label: 'PERFIL', href: '/game/state', icon: User },
       { label: 'PARLAMENTO', href: '/game/parlamento', icon: Users },
       { label: 'POLÍTICAS', href: '/game/politicas', icon: Scale },
-      { label: 'IDEOLOGIA', href: '/game/ideologia', icon: Compass }, // ✅ NOVO ITEM AQUI
+      { label: 'IDEOLOGIA', href: '/game/ideologia', icon: Compass },
       { label: 'PROJETOS', href: '/game/projects', icon: FlaskConical },
       { label: 'REGIÕES', href: '/game/regioes', icon: MapPin },
       { label: 'CONFIGURAÇÕES', href: '/game/configuracoes', icon: Settings },
@@ -117,17 +117,17 @@ export default function SideMenu({ open, onClose }: SideMenuProps) {
 
   return (
     <>
-      {/* Backdrop escuro */}
+      {/* ✅ Backdrop escuro (z-[9999] para cobrir tudo) */}
       {open && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm transition-opacity"
+          className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm transition-opacity"
           onClick={onClose}
         />
       )}
 
-      {/* Drawer */}
+      {/* ✅ Drawer (z-[9999] para cobrir tudo) */}
       <aside
-        className={`fixed top-0 left-0 bottom-0 z-50 w-72 bg-[#0E1626] border-r border-[#1E2D4A]
+        className={`fixed top-0 left-0 bottom-0 z-[9999] w-72 bg-[#0E1626] border-r border-[#1E2D4A]
                     transition-transform duration-300 flex flex-col shadow-2xl
                     ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >

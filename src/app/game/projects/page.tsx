@@ -4,19 +4,14 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client'; 
 import { ShieldCheck, ShieldAlert, Plus } from 'lucide-react'; 
 import { useRouter } from 'next/navigation';
-import { Database } from '@/lib/database'; // Importando as tipagens reais do banco
+import { Database } from '@/lib/database';
 
-// Usa a tipagem exata da tabela 'policies' gerada pelo Supabase
 type Policy = Database['public']['Tables']['policies']['Row'];
 
-// --- TYPE GUARD PARA A RESPOSTA DAS RPCs ---
-// Valida em tempo de execução se o Json retornado tem o formato que esperamos, sem usar 'as' ou 'any'
 type RpcResponse = { success: boolean; error?: string };
 function isRpcSuccess(data: unknown): data is RpcResponse {
   if (typeof data !== 'object' || data === null) return false;
   if (!('success' in data)) return false;
-  
-  // O TS já entende que data tem a chave 'success' aqui
   return typeof data.success === 'boolean';
 }
 
@@ -57,13 +52,13 @@ export default function ProjectsPage() {
   async function fetchData(countryId: number) {
     setLoading(true);
     
-    // 1. Busca todas as políticas ativas
+    // 1. Busca todas as políticas que estão ativas (disponíveis para compra)
     const { data: allPolicies } = await supabase
       .from('policies')
       .select('*')
       .eq('status', 'active');
 
-    // 2. Busca as políticas compradas
+    // 2. Busca quais dessas o meu país já tem
     const { data: activePolicies } = await supabase
       .from('country_active_policies')
       .select('policy_id')
@@ -73,12 +68,9 @@ export default function ProjectsPage() {
     if (allPolicies) setPolicies(allPolicies);
     
     if (activePolicies) {
-      // CORREÇÃO DO ERRO (string | null)[]:
-      // O banco diz que o policy_id pode ser null. Filtramos e avisamos o TS com um Type Guard.
       const validIds = activePolicies
         .map(p => p.policy_id)
         .filter((id): id is string => id !== null);
-        
       setMyActivePolicies(validIds);
     }
     
@@ -95,8 +87,6 @@ export default function ProjectsPage() {
       p_policy_id: policyId
     });
 
-    // CORREÇÃO DO ERRO 'data is possibly null' e 'Property success does not exist':
-    // Usamos o Type Guard para validar a resposta sem forçar tipagem.
     if (error || !isRpcSuccess(data) || !data.success) {
       const errorMsg = isRpcSuccess(data) && data.error ? data.error : 'Erro ao comprar política.';
       setMessage({ text: errorMsg, type: 'error' });
@@ -117,24 +107,18 @@ export default function ProjectsPage() {
       p_policy_id: policyId
     });
 
-    // Mesma validação rigorosa aqui
     if (error || !isRpcSuccess(data) || !data.success) {
       const errorMsg = isRpcSuccess(data) && data.error ? data.error : 'Erro ao desativar política.';
       setMessage({ text: errorMsg, type: 'error' });
     } else {
-      setMessage({ text: 'Política desativada. Você precisará comprar novamente se quiser.', type: 'success' });
+      setMessage({ text: 'Política desativada.', type: 'success' });
       await fetchData(userCountryId);
     }
     setProcessingId(null);
   }
 
-  if (loading) {
-    return <div className="flex justify-center items-center h-screen text-white">Carregando projetos...</div>;
-  }
-
-  if (!userCountryId) {
-    return <div className="flex justify-center items-center h-screen text-white">Você precisa assumir um país para ver os projetos.</div>;
-  }
+  if (loading) return <div className="flex justify-center items-center h-screen text-white">Carregando projetos...</div>;
+  if (!userCountryId) return <div className="flex justify-center items-center h-screen text-white">Você precisa assumir um país para ver os projetos.</div>;
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 p-8">
@@ -142,7 +126,7 @@ export default function ProjectsPage() {
         
         <div className="flex justify-between items-center mb-8">
           <div>
-            <h1 className="text-3xl font-bold text-white">Projetos e Políticas</h1>
+            <h1 className="text-3xl font-bold text-white">Projetos Disponíveis</h1>
             <p className="text-slate-400 mt-1">Adquira políticas para moldar o futuro do seu país.</p>
           </div>
           
@@ -171,7 +155,7 @@ export default function ProjectsPage() {
                 
                 <div className="h-48 w-full bg-slate-700 relative">
                   {policy.image_url ? (
-                    <img src={policy.image_url} alt={policy.title || 'Imagem da Política'} className="w-full h-full object-cover" />
+                    <img src={policy.image_url} alt={policy.title || 'Imagem'} className="w-full h-full object-cover" />
                   ) : (
                     <div className="flex items-center justify-center h-full text-slate-500">Sem Imagem</div>
                   )}
@@ -184,12 +168,14 @@ export default function ProjectsPage() {
 
                 <div className="p-5 flex flex-col flex-grow">
                   <h3 className="text-xl font-bold text-white mb-2">{policy.title || 'Sem título'}</h3>
-                  <p className="text-slate-400 text-sm flex-grow line-clamp-3">{policy.description || 'Sem descrição.'}</p>
+                  {/* ✅ USA O CONTEXTO EM VEZ DA DESCRIÇÃO NO CARD */}
+                  <p className="text-slate-400 text-sm flex-grow line-clamp-3">
+                    {policy.context || policy.description || 'Sem contexto definido.'}
+                  </p>
                   
                   <div className="mt-4 flex items-center justify-between border-t border-slate-700 pt-4">
                     <span className="text-slate-300 text-sm">Custo:</span>
                     <span className="text-yellow-400 font-bold text-lg">
-                      {/* O TypeScript sabe que cost_money pode ser null, então usamos o fallback || 0 */}
                       {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(policy.cost_money || 0)}
                     </span>
                   </div>
@@ -221,9 +207,7 @@ export default function ProjectsPage() {
         </div>
 
         {policies.length === 0 && (
-          <div className="text-center text-slate-500 mt-20">
-            Nenhuma política disponível no momento.
-          </div>
+          <div className="text-center text-slate-500 mt-20">Nenhuma política disponível no momento.</div>
         )}
       </div>
     </div>

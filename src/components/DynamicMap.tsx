@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { GeoJSON, MapContainer, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
@@ -74,21 +74,28 @@ function isAntarctica(properties: GeoProperties) {
   return code === 'ATA' || name.includes('antarctica') || name.includes('antártica')
 }
 
-export default function DynamicMap({ onRegionClick, filteredCountryNames = [], isFilterActive = false, countryVisuals = {}, regionIdsByMapKey = {}, territoryVisualsByMapKey = {} }: DynamicMapProps) {
+export default function DynamicMap({ 
+  onRegionClick, 
+  filteredCountryNames = [], 
+  isFilterActive = false, 
+  countryVisuals = {}, 
+  regionIdsByMapKey = {}, 
+  territoryVisualsByMapKey = {} 
+}: DynamicMapProps) {
   const [mapData, setMapData] = useState<MapData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const geoJsonRef = useRef<L.GeoJSON | null>(null)
-  const selectedLayerRef = useRef<L.Layer | null>(null)
+  const [selectedMapKey, setSelectedMapKey] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
     async function load() {
       try {
+        // ✅ ATUALIZADO: Aponta diretamente para o arquivo consolidado (merged)
         const candidatePaths = [
-          '/geoboundaries/geoboundaries-cgaz-adm1-simplified.geojson',
+          '/geoboundaries/geoboundaries-cgaz-merged.geojson',
         ]
         let response: Response | null = null
 
@@ -101,7 +108,7 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
         }
 
         if (!response) {
-          throw new Error('Não foi possível carregar o GeoData. Verifique se o arquivo está em public/geoboundaries/geoboundaries-cgaz-adm1-simplified.geojson.')
+          throw new Error('Não foi possível carregar o GeoData. Verifique se o arquivo está em public/geoboundaries/geoboundaries-cgaz-merged.geojson.')
         }
 
         const parsed = await response.json() as MapData
@@ -149,9 +156,6 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
   )
   const filterActive = normalizedSearch.length > 0
 
-  // Os filtros de país da página oficial usam nomes do banco. Enquanto o
-  // novo SQL ainda não relaciona shapeGroup a countries.id, não aplicamos
-  // nomes incompatíveis ao mapa e evitamos apagar todas as cores.
   const externalFilterActive = isFilterActive && filteredCountryNames.length > 0
   const externalFilterCodes = useMemo(() => new Set(
     Object.entries(countryVisuals)
@@ -170,8 +174,8 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
   const onEachFeature = (feature: MapFeature, layer: L.Layer) => {
     const properties = (feature.properties ?? {}) as GeoProperties
 
-      layer.on({
-        click: () => {
+    layer.on({
+      click: () => {
         const shapeGroup = String(properties.shapeGroup ?? '').toUpperCase()
         const country = countryVisuals[shapeGroup]
         const databaseMapKey = properties.shapeID
@@ -179,19 +183,9 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
           : `DISPUTED:${String(properties.shapeName ?? 'sem-nome').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
         const territory = territoryVisualsByMapKey[databaseMapKey]
         const regionId = regionIdsByMapKey[databaseMapKey] ?? null
-        if (selectedLayerRef.current && geoJsonRef.current) {
-          geoJsonRef.current.resetStyle(selectedLayerRef.current)
-        }
-        if (layer instanceof L.Path) {
-          layer.setStyle({
-            color: '#f8fafc',
-            weight: 2.2,
-            opacity: 1,
-            fillColor: '#ffffff',
-            fillOpacity: 1,
-          })
-          selectedLayerRef.current = layer
-        }
+        
+        setSelectedMapKey(databaseMapKey)
+        
         onRegionClick?.(
           properties.shapeName || 'Região sem nome',
           country?.name || territory?.name || 'Território disputado',
@@ -214,7 +208,7 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
         style={{ height: '100%', width: '100%', background: '#0b4f71' }}
       >
         <GeoJSON
-          ref={geoJsonRef}
+          // ✅ OKEY DINÂMICA: Força o Leaflet a renderizar com as cores corretas do banco desde o início, eliminando o piscar
           key={`${mapData.features.length}-${normalizedSearch}-${Object.keys(countryVisuals).length}-${Object.keys(territoryVisualsByMapKey).length}`}
           data={mapData}
           onEachFeature={onEachFeature}
@@ -228,6 +222,16 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
             const isPermanentWhite = isAntarctica(properties)
             const isVisible = (!filterActive || filteredCodes.includes(code))
               && (!externalFilterActive || externalFilterCodes.has(code))
+
+            if (selectedMapKey === databaseMapKey) {
+              return {
+                color: '#f8fafc',
+                weight: 2.2,
+                opacity: 1,
+                fillColor: '#ffffff',
+                fillOpacity: 1,
+              }
+            }
 
             if (isPermanentWhite) {
               return {
@@ -260,7 +264,6 @@ export default function DynamicMap({ onRegionClick, filteredCountryNames = [], i
         />
         <FitWorld />
       </MapContainer>
-
     </div>
   )
 }
