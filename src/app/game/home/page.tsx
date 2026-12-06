@@ -154,7 +154,9 @@ export default function HomePage() {
   }
 
   const bannerUrl = profile?.banner_urls?.[0] || 'https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?q=80&w=2000&auto=format&fit=crop'
-  const flagUrl = profile?.flag_url
+  
+  // ✅ CORREÇÃO AQUI: Variável alterada para buscar a foto do líder
+  const leaderUrl = profile?.leader_url
 
   const NotificationCard = ({ n, isCompact = false }: { n: any, isCompact?: boolean }) => {
     const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system
@@ -228,14 +230,15 @@ export default function HomePage() {
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-transparent to-transparent opacity-90" />
       </div>
 
-      {/* ✅ ÁREA DO AVATAR E BALÃO (Agora com as informações do país) */}
+      {/* ✅ ÁREA DO AVATAR E BALÃO */}
       <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 relative z-10 -mt-16 sm:-mt-20 mb-6">
         <div className="flex items-start gap-4">
           
-          {/* Avatar Circular */}
+          {/* Avatar Circular (Agora com a foto do Líder) */}
           <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-[#0a0f18] bg-surface-card overflow-hidden shadow-2xl shrink-0 z-10">
-            {flagUrl ? (
-              <img src={flagUrl} className="w-full h-full object-cover" />
+            {/* ✅ CORREÇÃO APLICADA AQUI: Usando leaderUrl em vez de flagUrl */}
+            {leaderUrl ? (
+              <img src={leaderUrl} className="w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-5xl sm:text-6xl bg-black/40">
                 {country.flag_emoji}
@@ -247,7 +250,6 @@ export default function HomePage() {
           <div className="bg-white text-slate-800 px-5 py-4 rounded-2xl shadow-xl mt-8 sm:mt-12 relative max-w-sm sm:max-w-md w-full">
             <div className="absolute -left-2 top-4 w-4 h-4 bg-white rotate-45" />
             
-            {/* Linha 1: Nome e Capital */}
             <div className="flex justify-between items-end border-b border-slate-200 pb-2 mb-2">
               <h2 className="font-black text-lg text-slate-900 leading-tight uppercase truncate">
                 {country.name}
@@ -257,7 +259,6 @@ export default function HomePage() {
               </span>
             </div>
 
-            {/* Linha 2: Lema (Negrito, Itálico e Destaque) */}
             {country.motto ? (
               <p className="text-sm font-bold italic text-blue-600 leading-snug">
                 "{country.motto}"
@@ -275,7 +276,6 @@ export default function HomePage() {
       {/* ✅ CONTEÚDO DA PÁGINA */}
       <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto px-4 sm:px-6">
 
-        {/* ── Bem-vindo (Restaurado ao original) ── */}
         <div className="flex items-center gap-3 px-1 animate-in fade-in slide-in-from-left-4 duration-500">
           <div className="w-1.5 h-10 bg-primary rounded-full shadow-[0_0_10px_rgba(59,130,246,0.6)]" />
           <div className="flex flex-col">
@@ -288,7 +288,6 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* ── Barra de Governabilidade ── */}
         <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex flex-col gap-3">
           <TrustBar 
             trust={(country as any).governability ?? 50} 
@@ -299,7 +298,6 @@ export default function HomePage() {
 
         <Divider />
 
-        {/* ── Stats Mundiais ── */}
         {stats && !loadingWorld ? (
           <WorldStatsCarousel stats={stats} />
         ) : (
@@ -308,7 +306,6 @@ export default function HomePage() {
 
         <Divider />
 
-        {/* ── Briefing ── */}
         <div className="flex flex-col">
           <div className="flex items-center justify-between mb-2 pl-1">
             <div className="flex items-center gap-2">
@@ -351,7 +348,6 @@ export default function HomePage() {
 
         <Divider />
 
-        {/* ── Painel Diplomático ── */}
         <div className="flex flex-col">
           <div className="flex items-center gap-2 mb-2 pl-1">
             <div className="w-1 h-3 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
@@ -421,12 +417,10 @@ export default function HomePage() {
 
         <Divider />
 
-        {/* ── Chat Global ── */}
         <GlobalChat />
 
         <Divider />
 
-        {/* ── Minhas Guerras Ativas ── */}
         <div className="flex flex-col mt-2">
           <div className="flex items-center justify-between mb-3 pl-1">
             <div className="flex items-center gap-2">
@@ -499,7 +493,6 @@ export default function HomePage() {
 
       </div>
 
-      {/* ✅ MODAL DE BRIEFING COMPLETO */}
       {showBriefingModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-4xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">

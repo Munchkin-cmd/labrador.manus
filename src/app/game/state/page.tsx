@@ -175,24 +175,20 @@ export default function StatePage() {
     )
   }
 
-  // ✅ CORREÇÃO: População e Poluição agora vêm da soma das Regiões (e não mais da tabela economy)
   const totalPop = regions.reduce((acc, r) => acc + (Number(r.population) || 0), 0)
   const totalPollution = regions.reduce((acc, r) => acc + (Number(r.pollution) || 0), 0)
   
-  const regionPop = regions.length > 0 ? Math.round(totalPop / regions.length) : 0
-  const totalInfra = Object.values(buildingsCount).reduce((a, b) => a + b, 0) * 10
-  const avgInfra = regions.length > 0 ? (totalInfra / regions.length).toFixed(2) : '0.00'
+  const avgInfra = regions.length > 0 ? ((Object.values(buildingsCount).reduce((a, b) => a + b, 0) * 10) / regions.length).toFixed(2) : '0.00'
   const isPowered = Number(economy.energy || 0) > 0
 
   return (
-    // ✅ pt-68 conforme instruído
-    <div className="flex flex-col gap-6 pb-12 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-68">
-
-      {/* ─── 1. BANNER IMERSIVO ───────────────────────────── */}
+    <div className="flex flex-col w-full pb-12 pt-68">
+      
+      {/* ✅ BANNER FULL WIDTH (De ponta a ponta, sem bordas arredondadas) */}
       <div
         ref={bannerContainerRef}
         onClick={handleBannerClick}
-        className={`relative w-full h-[300px] md:h-[400px] rounded-2xl overflow-hidden shadow-2xl border border-surface-border group ${hasBanner && bannerImages.length > 1 ? 'cursor-pointer' : ''}`}
+        className={`relative w-full h-[300px] md:h-[400px] overflow-hidden group shadow-2xl ${hasBanner && bannerImages.length > 1 ? 'cursor-pointer' : ''}`}
       >
         {hasBanner ? (
           <>
@@ -203,22 +199,25 @@ export default function StatePage() {
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-[#0a0f18]/40 to-transparent" />
             
-            <div className="absolute bottom-0 w-full p-6 md:p-8 flex items-end gap-4 md:gap-6 z-10">
-              <div className="w-24 h-16 md:w-36 md:h-24 rounded-sm border-2 border-white/20 shadow-2xl overflow-hidden shrink-0 bg-black/50">
-                {profile?.flag_url ? (
-                  <img src={profile.flag_url} alt={data.name} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center"><Flag size={32} className="text-white/30" /></div>
-                )}
-              </div>
-              
-              <div className="flex flex-col mb-1">
-                <h1 className="text-3xl md:text-5xl font-black text-white uppercase tracking-wider leading-none drop-shadow-xl">
-                  {data.name}
-                </h1>
-                <p className="text-blue-400 font-bold text-xs md:text-sm tracking-widest uppercase mt-2 drop-shadow-md">
-                  Capital: {data.capital}
-                </p>
+            {/* Conteúdo alinhado com o centro da página */}
+            <div className="absolute inset-0 flex items-end pb-8 z-10">
+              <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 flex items-end gap-4 md:gap-6">
+                <div className="w-24 h-16 md:w-36 md:h-24 rounded-sm border-2 border-white/20 shadow-2xl overflow-hidden shrink-0 bg-black/50">
+                  {profile?.flag_url ? (
+                    <img src={profile.flag_url} alt={data.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center"><Flag size={32} className="text-white/30" /></div>
+                  )}
+                </div>
+                
+                <div className="flex flex-col mb-1">
+                  <h1 className="text-3xl md:text-5xl font-black text-white uppercase tracking-wider leading-none drop-shadow-xl">
+                    {data.name}
+                  </h1>
+                  <p className="text-blue-400 font-bold text-xs md:text-sm tracking-widest uppercase mt-2 drop-shadow-md">
+                    Capital: {data.capital}
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -242,152 +241,151 @@ export default function StatePage() {
         )}
       </div>
 
-      {/* ─── 2. DESCRIÇÃO DA NAÇÃO ──────────────────────── */}
-      <div className="bg-surface-card border border-surface-border rounded-xl p-6 shadow-lg relative group">
-        <div className="flex items-center gap-2 mb-3">
-          <BookOpen size={18} className="text-primary" />
-          <h2 className="text-xs font-bold text-white uppercase tracking-widest">Sobre a Nação</h2>
-        </div>
-        <p className="text-white/70 text-sm leading-relaxed whitespace-pre-wrap font-mono">
-          {(data as any).biography || 'Nenhuma biografia foi escrita. Vá em Configurações para contar a história e as tradições do seu país ao mundo.'}
-        </p>
-        {!((data as any).biography) && (
-          <Link href="/game/configuracoes" className="mt-4 inline-flex items-center gap-1 text-primary text-[10px] font-bold uppercase tracking-wider hover:text-primary-light transition-colors">
-            Escrever Biografia <ChevronDown size={12} className="-rotate-90" />
-          </Link>
-        )}
-      </div>
-
-      {/* ─── 3. STATUS POLÍTICO ─────────────────────────── */}
-      <Section
-        title={
-          <span className="flex items-center gap-2">
-            <Shield size={16} /> STATUS POLÍTICO E MILITAR
-          </span>
-        }
-      >
-        <div className="flex flex-col gap-4">
-          <TrustBar trust={(data as any).governability ?? 50} label="Governabilidade" color="bg-green-500" />
-          {!loadingXP && combatXP && (
-            <TrustBar
-              trust={Math.min(100, combatXP.experience / 10)}
-              label="XP de Combate"
-              color="bg-orange-500"
-            />
+      {/* ✅ CONTEÚDO DA PÁGINA (Limitado a max-w-5xl) */}
+      <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto px-4 sm:px-6 mt-6">
+        
+        {/* ─── 2. DESCRIÇÃO DA NAÇÃO ──────────────────────── */}
+        <div className="bg-surface-card border border-surface-border rounded-xl p-6 shadow-lg relative group">
+          <div className="flex items-center gap-2 mb-3">
+            <BookOpen size={18} className="text-primary" />
+            <h2 className="text-xs font-bold text-white uppercase tracking-widest">Sobre a Nação</h2>
+          </div>
+          <p className="text-white/70 text-sm leading-relaxed whitespace-pre-wrap font-mono">
+            {(data as any).biography || 'Nenhuma biografia foi escrita. Vá em Configurações para contar a história e as tradições do seu país ao mundo.'}
+          </p>
+          {!((data as any).biography) && (
+            <Link href="/game/configuracoes" className="mt-4 inline-flex items-center gap-1 text-primary text-[10px] font-bold uppercase tracking-wider hover:text-primary-light transition-colors">
+              Escrever Biografia <ChevronDown size={12} className="-rotate-90" />
+            </Link>
           )}
         </div>
-      </Section>
 
-      {/* ─── 4. ESTATÍSTICAS ────────────────────────────── */}
-      <Section
-        title={
-          <span className="flex items-center gap-2">
-            <Coins size={16} /> ESTATÍSTICAS DO PAÍS
-          </span>
-        }
-      >
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-          <StatCard label="Dinheiro" value={formatMoney(Number(economy.money || 0))} icon={<Coins size={18} />} />
-          <StatCard label="Receitas" value={formatMoney(Number(economy.revenue || 0))} icon={<TrendingUp size={18} />} />
-          <StatCard label="Despesas" value={formatMoney(Number(economy.expenses || 0))} icon={<TrendingDown size={18} />} />
-          
-          <StatCard label="Exportação" value={formatMoney(Number(economy.exports || 0))} icon={<TrendingUp size={18} />} />
-          <StatCard label="Importação" value={formatMoney(Number(economy.imports || 0))} icon={<TrendingDown size={18} />} />
-          
-          {/* ✅ População e Poluição corrigidas */}
-          <StatCard label="População" value={formatPopulation(totalPop)} icon={<Users size={18} />} />
-          
-          <StatCard label="IDH" value={Number((economy as any).idh || 0).toFixed(3)} icon={<TrendingUp size={18} className="text-blue-400" />} />
-          <StatCard label="Cresc. Pop." value={`+${Number((economy as any).population_growth || 0).toFixed(1)}%`} icon={<Users size={18} className="text-green-400" />} />
-          <StatCard label="Inflação" value={`${Number((economy as any).inflation || 0).toFixed(1)}%`} icon={<TrendingDown size={18} className="text-yellow-400" />} />
-          
-          <StatCard label="Poluição" value={`${formatNumber(totalPollution)}`} icon={<Zap size={18} className="text-red-400" />} />
-        </div>
-      </Section>
-
-      {/* ─── 5. TABELA DOMÉSTICA ────────────────────────── */}
-      <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-lg mt-2">
-        <div className="bg-primary/20 border-b border-primary/30 py-2 px-4 flex items-center gap-2">
-          <Landmark size={16} className="text-primary-light" />
-          <h2 className="text-sm font-bold text-primary-light uppercase tracking-widest">Doméstico</h2>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-surface-border">
-          
-          <div className="flex flex-col">
-            <DomesticRow label="Moeda" value={data.currency || 'Dólar'} icon="💵" />
-            <DomesticRow label="Tipo de Governo" value={data.systems || 'Democracia'} icon={data.systems === 'Autoritario' ? '👑' : '⚖️'} />
-            <DomesticRow label="Estrutura" value={data.state_structure || 'República'} icon="🏛️" />
-            <DomesticRow label="Política Doméstica" value={(data as any).domestic_policy || 'Não definida'} icon="🏛️" />
-          </div>
-
-          <div className="flex flex-col">
-            <DomesticRow label="Religião do Estado" value={data.religion || 'Nenhuma'} icon="🕊️" />
-            {/* ✅ CORRIGIDO: Puxando os dados reais do banco */}
-            <DomesticRow label="Políticas Sociais" value={(data as any).social_policies || 'Não definidas'} icon="📖" />
-            <DomesticRow label="Animal Nacional" value={(data as any).official_animal || 'Nenhum'} icon="🐾" />
-            <DomesticRow label="Política de Guerra" value={(data as any).war_policy || 'Não definida'} icon="⚔️" />
-          </div>
-        </div>
-      </div>
-
-      {/* ─── 6. CIDADES / REGIÕES ───────────────────────── */}
-      <Section
-        title={
-          <div className="flex items-center justify-between w-full">
+        {/* ─── 3. STATUS POLÍTICO ─────────────────────────── */}
+        <Section
+          title={
             <span className="flex items-center gap-2">
-              <Building2 size={16} /> CIDADES / REGIÕES ({regions.length})
+              <Shield size={16} /> STATUS POLÍTICO E MILITAR
             </span>
-            <button
-              onClick={() => setExpandedRegions(!expandedRegions)}
-              className="text-white/40 hover:text-white transition-colors"
-            >
-              {expandedRegions ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-            </button>
-          </div>
-        }
-      >
-        {regions.length === 0 ? (
-          <p className="text-white/30 text-xs font-mono text-center py-4 uppercase">NENHUMA REGIÃO CADASTRADA</p>
-        ) : (
+          }
+        >
           <div className="flex flex-col gap-4">
-            {regions.slice(0, expandedRegions ? undefined : 3).map((region: any) => (
-              <Link key={region.id} href={`/game/regiao/${region.id}`}>
-                <div className="group flex flex-col sm:flex-row border border-surface-border rounded-lg overflow-hidden bg-surface-input hover:border-primary/50 transition-colors">
-                  
-                  {/* Dados */}
-                  <div className="p-4 sm:w-1/3 shrink-0 flex flex-col justify-center border-b sm:border-b-0 sm:border-r border-surface-border bg-black/20">
-                    <h3 className="text-primary-light font-bold text-lg mb-2 group-hover:text-primary transition-colors">{region.name}</h3>
-                    <div className="text-xs font-mono text-white/60 space-y-1">
-                      {/* ✅ População real da região */}
-                      <p>Pop: <span className="text-white">{formatNumber(region.population || 0)}</span></p>
-                      <p>Infra: <span className="text-white">{avgInfra}</span></p>
-                      <p className="flex items-center gap-1">Energia: <span className={isPowered ? "text-green-400" : "text-red-400"}>{isPowered ? 'Sim' : 'Não'}</span></p>
-                    </div>
-                  </div>
-
-                  {/* Imagem */}
-                  <div className="w-full sm:w-2/3 h-32 sm:h-auto overflow-hidden bg-black/50 relative">
-                    {region.image_url ? (
-                      <img src={region.image_url} alt={region.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-white/20">
-                        <Map size={32} className="mb-1" />
-                        <span className="text-[10px] uppercase font-mono tracking-widest">Sem imagem</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </Link>
-            ))}
-            {!expandedRegions && regions.length > 3 && (
-              <button onClick={() => setExpandedRegions(true)} className="text-primary text-xs font-bold uppercase tracking-widest py-2 hover:text-primary-light transition-colors flex items-center justify-center gap-1">
-                Ver todas as {regions.length} cidades <ChevronDown size={14} />
-              </button>
+            <TrustBar trust={(data as any).governability ?? 50} label="Governabilidade" color="bg-green-500" />
+            {!loadingXP && combatXP && (
+              <TrustBar
+                trust={Math.min(100, combatXP.experience / 10)}
+                label="XP de Combate"
+                color="bg-orange-500"
+              />
             )}
           </div>
-        )}
-      </Section>
+        </Section>
 
+        {/* ─── 4. ESTATÍSTICAS ────────────────────────────── */}
+        <Section
+          title={
+            <span className="flex items-center gap-2">
+              <Coins size={16} /> ESTATÍSTICAS DO PAÍS
+            </span>
+          }
+        >
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+            <StatCard label="Dinheiro" value={formatMoney(Number(economy.money || 0))} icon={<Coins size={18} />} />
+            <StatCard label="Receitas" value={formatMoney(Number(economy.revenue || 0))} icon={<TrendingUp size={18} />} />
+            <StatCard label="Despesas" value={formatMoney(Number(economy.expenses || 0))} icon={<TrendingDown size={18} />} />
+            
+            <StatCard label="Exportação" value={formatMoney(Number(economy.exports || 0))} icon={<TrendingUp size={18} />} />
+            <StatCard label="Importação" value={formatMoney(Number(economy.imports || 0))} icon={<TrendingDown size={18} />} />
+            
+            <StatCard label="População" value={formatPopulation(totalPop)} icon={<Users size={18} />} />
+            
+            <StatCard label="IDH" value={Number((economy as any).idh || 0).toFixed(3)} icon={<TrendingUp size={18} className="text-blue-400" />} />
+            <StatCard label="Cresc. Pop." value={`+${Number((economy as any).population_growth || 0).toFixed(1)}%`} icon={<Users size={18} className="text-green-400" />} />
+            <StatCard label="Inflação" value={`${Number((economy as any).inflation || 0).toFixed(1)}%`} icon={<TrendingDown size={18} className="text-yellow-400" />} />
+            
+            <StatCard label="Poluição" value={`${formatNumber(totalPollution)}`} icon={<Zap size={18} className="text-red-400" />} />
+          </div>
+        </Section>
+
+        {/* ─── 5. TABELA DOMÉSTICA ────────────────────────── */}
+        <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-lg mt-2">
+          <div className="bg-primary/20 border-b border-primary/30 py-2 px-4 flex items-center gap-2">
+            <Landmark size={16} className="text-primary-light" />
+            <h2 className="text-sm font-bold text-primary-light uppercase tracking-widest">Doméstico</h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-surface-border">
+            
+            <div className="flex flex-col">
+              <DomesticRow label="Moeda" value={data.currency || 'Dólar'} icon="💵" />
+              <DomesticRow label="Tipo de Governo" value={data.systems || 'Democracia'} icon={data.systems === 'Autoritario' ? '👑' : '⚖️'} />
+              <DomesticRow label="Estrutura" value={data.state_structure || 'República'} icon="🏛️" />
+              <DomesticRow label="Política Doméstica" value={(data as any).domestic_policy || 'Não definida'} icon="🏛️" />
+            </div>
+
+            <div className="flex flex-col">
+              <DomesticRow label="Religião do Estado" value={data.religion || 'Nenhuma'} icon="🕊️" />
+              <DomesticRow label="Políticas Sociais" value={(data as any).social_policies || 'Não definidas'} icon="📖" />
+              <DomesticRow label="Animal Nacional" value={(data as any).official_animal || 'Nenhum'} icon="🐾" />
+              <DomesticRow label="Política de Guerra" value={(data as any).war_policy || 'Não definida'} icon="⚔️" />
+            </div>
+          </div>
+        </div>
+
+        {/* ─── 6. CIDADES / REGIÕES ───────────────────────── */}
+        <Section
+          title={
+            <div className="flex items-center justify-between w-full">
+              <span className="flex items-center gap-2">
+                <Building2 size={16} /> CIDADES / REGIÕES ({regions.length})
+              </span>
+              <button
+                onClick={() => setExpandedRegions(!expandedRegions)}
+                className="text-white/40 hover:text-white transition-colors"
+              >
+                {expandedRegions ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              </button>
+            </div>
+          }
+        >
+          {regions.length === 0 ? (
+            <p className="text-white/30 text-xs font-mono text-center py-4 uppercase">NENHUMA REGIÃO CADASTRADA</p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {regions.slice(0, expandedRegions ? undefined : 3).map((region: any) => (
+                <Link key={region.id} href={`/game/regiao/${region.id}`}>
+                  <div className="group flex flex-col sm:flex-row border border-surface-border rounded-lg overflow-hidden bg-surface-input hover:border-primary/50 transition-colors">
+                    
+                    <div className="p-4 sm:w-1/3 shrink-0 flex flex-col justify-center border-b sm:border-b-0 sm:border-r border-surface-border bg-black/20">
+                      <h3 className="text-primary-light font-bold text-lg mb-2 group-hover:text-primary transition-colors">{region.name}</h3>
+                      <div className="text-xs font-mono text-white/60 space-y-1">
+                        <p>Pop: <span className="text-white">{formatNumber(region.population || 0)}</span></p>
+                        <p>Infra: <span className="text-white">{avgInfra}</span></p>
+                        <p className="flex items-center gap-1">Energia: <span className={isPowered ? "text-green-400" : "text-red-400"}>{isPowered ? 'Sim' : 'Não'}</span></p>
+                      </div>
+                    </div>
+
+                    <div className="w-full sm:w-2/3 h-32 sm:h-auto overflow-hidden bg-black/50 relative">
+                      {region.image_url ? (
+                        <img src={region.image_url} alt={region.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-white/20">
+                          <Map size={32} className="mb-1" />
+                          <span className="text-[10px] uppercase font-mono tracking-widest">Sem imagem</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+              {!expandedRegions && regions.length > 3 && (
+                <button onClick={() => setExpandedRegions(true)} className="text-primary text-xs font-bold uppercase tracking-widest py-2 hover:text-primary-light transition-colors flex items-center justify-center gap-1">
+                  Ver todas as {regions.length} cidades <ChevronDown size={14} />
+                </button>
+              )}
+            </div>
+          )}
+        </Section>
+
+      </div>
     </div>
   )
 }
