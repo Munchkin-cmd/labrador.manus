@@ -154,8 +154,6 @@ export default function HomePage() {
   }
 
   const bannerUrl = profile?.banner_urls?.[0] || 'https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?q=80&w=2000&auto=format&fit=crop'
-  
-  // ✅ CORREÇÃO AQUI: Variável alterada para buscar a foto do líder
   const leaderUrl = profile?.leader_url
 
   const NotificationCard = ({ n, isCompact = false }: { n: any, isCompact?: boolean }) => {
@@ -220,7 +218,7 @@ export default function HomePage() {
   return (
     <div className="flex flex-col w-full pb-10">
       
-      {/* ✅ BANNER FULL WIDTH */}
+      {/* BANNER FULL WIDTH */}
       <div className="relative w-full h-56 md:h-72">
         <img 
           src={bannerUrl} 
@@ -230,13 +228,11 @@ export default function HomePage() {
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-transparent to-transparent opacity-90" />
       </div>
 
-      {/* ✅ ÁREA DO AVATAR E BALÃO */}
+      {/* ÁREA DO AVATAR E BALÃO */}
       <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 relative z-10 -mt-16 sm:-mt-20 mb-6">
         <div className="flex items-start gap-4">
           
-          {/* Avatar Circular (Agora com a foto do Líder) */}
           <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-[#0a0f18] bg-surface-card overflow-hidden shadow-2xl shrink-0 z-10">
-            {/* ✅ CORREÇÃO APLICADA AQUI: Usando leaderUrl em vez de flagUrl */}
             {leaderUrl ? (
               <img src={leaderUrl} className="w-full h-full object-cover" />
             ) : (
@@ -246,7 +242,6 @@ export default function HomePage() {
             )}
           </div>
 
-          {/* Balão Branco com Nome, Capital e Lema */}
           <div className="bg-white text-slate-800 px-5 py-4 rounded-2xl shadow-xl mt-8 sm:mt-12 relative max-w-sm sm:max-w-md w-full">
             <div className="absolute -left-2 top-4 w-4 h-4 bg-white rotate-45" />
             
@@ -273,7 +268,7 @@ export default function HomePage() {
         </div>
       </div>
 
-      {/* ✅ CONTEÚDO DA PÁGINA */}
+      {/* CONTEÚDO DA PÁGINA */}
       <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto px-4 sm:px-6">
 
         <div className="flex items-center gap-3 px-1 animate-in fade-in slide-in-from-left-4 duration-500">
@@ -443,8 +438,9 @@ export default function HomePage() {
             ) : (
               <div className="flex flex-col gap-3">
                 {myWars.slice(0, 3).map((war: War) => {
-                  const attDmg = war.damage_to_defender || 0
-                  const defDmg = war.damage_to_attacker || 0
+                  // ✅ CORREÇÃO 1: damage_to_attacker é o dano causado PELO atacante.
+                  const attDmg = war.damage_to_attacker || 0
+                  const defDmg = war.damage_to_defender || 0
                   const totalDmg = attDmg + defDmg
                   const attPct = totalDmg === 0 ? 50 : Math.round((attDmg / totalDmg) * 100)
                   const defPct = totalDmg === 0 ? 50 : 100 - attPct
@@ -456,7 +452,8 @@ export default function HomePage() {
                           <div className="flex items-center gap-2">
                             <MapPin size={14} className="text-emerald-400" />
                             <span className="text-white font-bold text-xs uppercase tracking-wider">
-                              {war.attacker_region?.name || 'Origem'} vs {war.defender_region?.name || 'Alvo'}
+                              {/* ✅ CORREÇÃO 2: Apenas a região alvo sendo invadida */}
+                              Invasão: {war.defender_region?.name || 'Região Alvo'}
                             </span>
                           </div>
                           <span className="text-[9px] font-mono text-white/40 bg-black/40 px-2 py-0.5 rounded border border-white/5">

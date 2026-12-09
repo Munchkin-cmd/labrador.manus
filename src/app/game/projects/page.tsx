@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client'; 
-import { ShieldCheck, ShieldAlert, Plus } from 'lucide-react'; 
+import { ShieldCheck, ShieldAlert, Plus, Clock } from 'lucide-react'; 
 import { useRouter } from 'next/navigation';
 import { Database } from '@/lib/database';
 
@@ -52,13 +52,14 @@ export default function ProjectsPage() {
   async function fetchData(countryId: number) {
     setLoading(true);
     
-    // 1. Busca todas as políticas que estão ativas (disponíveis para compra)
+    // 1. Busca políticas Ativas OU Pendentes que foram criadas por este país
     const { data: allPolicies } = await supabase
       .from('policies')
       .select('*')
-      .eq('status', 'active');
+      .or(`status.eq.active,and(status.eq.pending,author_country_id.eq.${countryId})`)
+      .order('created_at', { ascending: false });
 
-    // 2. Busca quais dessas o meu país já tem
+    // 2. Busca as políticas que o país já comprou
     const { data: activePolicies } = await supabase
       .from('country_active_policies')
       .select('policy_id')
@@ -71,6 +72,7 @@ export default function ProjectsPage() {
       const validIds = activePolicies
         .map(p => p.policy_id)
         .filter((id): id is string => id !== null);
+        
       setMyActivePolicies(validIds);
     }
     
@@ -91,7 +93,7 @@ export default function ProjectsPage() {
       const errorMsg = isRpcSuccess(data) && data.error ? data.error : 'Erro ao comprar política.';
       setMessage({ text: errorMsg, type: 'error' });
     } else {
-      setMessage({ text: 'Política ativada com sucesso!', type: 'success' });
+      setMessage({ text: 'Política adotada com sucesso!', type: 'success' });
       await fetchData(userCountryId);
     }
     setProcessingId(null);
@@ -148,10 +150,11 @@ export default function ProjectsPage() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {policies.map((policy) => {
             const isActive = myActivePolicies.includes(policy.id);
+            const isPending = policy.status === 'pending';
             const isProcessing = processingId === policy.id;
 
             return (
-              <div key={policy.id} className="bg-slate-800 rounded-xl overflow-hidden border border-slate-700 flex flex-col shadow-lg transition-transform hover:-translate-y-1">
+              <div key={policy.id} className={`bg-slate-800 rounded-xl overflow-hidden border flex flex-col shadow-lg transition-transform hover:-translate-y-1 ${isPending ? 'border-yellow-500/50' : 'border-slate-700'}`}>
                 
                 <div className="h-48 w-full bg-slate-700 relative">
                   {policy.image_url ? (
@@ -159,16 +162,22 @@ export default function ProjectsPage() {
                   ) : (
                     <div className="flex items-center justify-center h-full text-slate-500">Sem Imagem</div>
                   )}
+                  
                   {isActive && (
                     <div className="absolute top-3 right-3 bg-emerald-500 text-white text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1">
                       <ShieldCheck size={14} /> Ativa
+                    </div>
+                  )}
+
+                  {isPending && (
+                    <div className="absolute top-3 right-3 bg-yellow-500 text-black text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1">
+                      <Clock size={14} /> Em Análise
                     </div>
                   )}
                 </div>
 
                 <div className="p-5 flex flex-col flex-grow">
                   <h3 className="text-xl font-bold text-white mb-2">{policy.title || 'Sem título'}</h3>
-                  {/* ✅ USA O CONTEXTO EM VEZ DA DESCRIÇÃO NO CARD */}
                   <p className="text-slate-400 text-sm flex-grow line-clamp-3">
                     {policy.context || policy.description || 'Sem contexto definido.'}
                   </p>
@@ -181,7 +190,15 @@ export default function ProjectsPage() {
                   </div>
 
                   <div className="mt-4">
-                    {isActive ? (
+                    {isPending ? (
+                      <button
+                        disabled
+                        className="w-full flex items-center justify-center gap-2 bg-yellow-600/20 text-yellow-500 border border-yellow-600/30 py-2.5 rounded-lg font-semibold cursor-not-allowed"
+                      >
+                        <Clock size={18} />
+                        Aguardando Aprovação
+                      </button>
+                    ) : isActive ? (
                       <button
                         onClick={() => handleDeactivate(policy.id)}
                         disabled={isProcessing}
@@ -196,7 +213,7 @@ export default function ProjectsPage() {
                         disabled={isProcessing}
                         className="w-full bg-blue-600 hover:bg-blue-500 text-white py-2.5 rounded-lg font-semibold transition-colors disabled:opacity-50"
                       >
-                        {isProcessing ? 'Processando...' : 'Comprar e Ativar'}
+                        {isProcessing ? 'Processando...' : 'Adotar Política'}
                       </button>
                     )}
                   </div>

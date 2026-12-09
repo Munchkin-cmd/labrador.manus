@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase/client'
-import { Landmark, Scale, TrendingUp, ShieldAlert, Globe, CheckCircle2, Clock, Image as ImageIcon, Loader2 } from 'lucide-react'
+import { useAuthStore } from '@/store/authStore'
+import { Landmark, Scale, TrendingUp, ShieldAlert, Globe, CheckCircle2, Image as ImageIcon, Loader2 } from 'lucide-react'
 
 const CATEGORIES = [
   { id: 'todas', title: 'TODAS', icon: Globe },
@@ -24,32 +25,24 @@ type Policy = {
 }
 
 export default function PoliticsPage() {
+  const { country } = useAuthStore()
   const [activeCategory, setActiveCategory] = useState('todas')
   const [policies, setPolicies] = useState<Policy[]>([])
   const [loading, setLoading] = useState(true)
-  const [countryId, setCountryId] = useState<number | null>(null)
 
   useEffect(() => {
     async function fetchMyActivePolicies() {
+      if (!country?.id) {
+        setLoading(false)
+        return
+      }
+
       try {
-        // 1. Descobre qual é o país do jogador logado
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) throw new Error("Não logado")
-
-        const { data: userData } = await supabase
-          .from('users')
-          .select('country_id')
-          .eq('user_id', user.id)
-          .single()
-
-        if (!userData?.country_id) throw new Error("Sem país")
-        setCountryId(userData.country_id)
-
-        // 2. Busca os IDs das políticas que ESTE país comprou
+        // 1. Busca os IDs das políticas que ESTE país comprou
         const { data: activeLinks } = await supabase
           .from('country_active_policies')
           .select('policy_id')
-          .eq('country_id', userData.country_id)
+          .eq('country_id', country.id)
           .is('revoked_at', null)
 
         const myPolicyIds = activeLinks?.map(link => link.policy_id).filter(id => id !== null) || []
@@ -60,7 +53,7 @@ export default function PoliticsPage() {
           return
         }
 
-        // 3. Busca os dados dessas políticas específicas
+        // 2. Busca os dados apenas dessas políticas específicas
         const { data: policiesData } = await supabase
           .from('policies')
           .select('*')
@@ -75,8 +68,9 @@ export default function PoliticsPage() {
         setLoading(false)
       }
     }
+    
     fetchMyActivePolicies()
-  }, [])
+  }, [country?.id])
 
   const filteredPolicies = policies.filter(policy => {
     if (activeCategory === 'todas') return true

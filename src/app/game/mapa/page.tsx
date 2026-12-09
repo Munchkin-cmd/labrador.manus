@@ -13,6 +13,10 @@ const DynamicMap = dynamic(
   { ssr: false, loading: () => <div className="flex items-center justify-center h-full text-white/50 text-xs font-mono uppercase tracking-widest">Carregando mapa regional...</div> }
 )
 
+// ✅ Card "Estado / Região" no topo do mapa.
+// Está desligado por enquanto. Para voltar a mostrar, troque para true.
+const SHOW_STATE_REGION_CARD = false
+
 interface CountryInfo {
   id: number
   name: string
@@ -408,8 +412,8 @@ export default function MapaTestPage() {
         />
       </div>
 
-      {/* CABEÇALHO DE ESTADO E REGIÃO (Z-INDEX MENOR) */}
-      {!isMenuOpen && (
+      {/* CABEÇALHO DE ESTADO E REGIÃO (desligado por enquanto: SHOW_STATE_REGION_CARD) */}
+      {SHOW_STATE_REGION_CARD && !isMenuOpen && (
         <header className="pointer-events-none absolute left-1/2 top-4 z-[1000] flex w-[min(720px,calc(100%-2rem))] -translate-x-1/2 items-center gap-5 rounded-2xl border border-white/10 bg-black/75 px-5 py-3 text-white shadow-2xl backdrop-blur-xl">
           <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary/70 bg-surface-input text-2xl shadow-[0_0_20px_rgba(59,130,246,0.25)]">
             {selectedUser?.flag_url ? (

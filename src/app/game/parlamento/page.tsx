@@ -18,23 +18,19 @@ export default function ParliamentPage() {
   const [countryData, setCountryData] = useState<any>(null)
   const [fetchingCountry, setFetchingCountry] = useState(true)
 
-  // Estados para Edição de Nome dos Partidos
   const [editingCoalition, setEditingCoalition] = useState(false)
   const [editingOpposition, setEditingOpposition] = useState(false)
   const [coalitionName, setCoalitionName] = useState('')
   const [oppositionName, setOppositionName] = useState('')
 
-  // Estados para o Modal de Leis e Histórico
   const [showLawModal, setShowLawModal] = useState(false)
   const [showHistoryModal, setShowHistoryModal] = useState(false)
   const [selectedLaw, setSelectedLaw] = useState<LawCatalog | null>(null)
   const [proposingLawId, setProposingLawId] = useState<number | null>(null)
 
-  // Histórico de eleições
   const [elections, setElections] = useState<any[]>([])
   const [loadingHistory, setLoadingHistory] = useState(false)
   
-  // Estados para preenchimento do formulário da lei
   const [lawTarget, setLawTarget] = useState<any>({})
   const [myRegions, setMyRegions] = useState<any[]>([])
   const [enemyRegions, setEnemyRegions] = useState<any[]>([])
@@ -42,11 +38,11 @@ export default function ParliamentPage() {
   const [activeWars, setActiveWars] = useState<any[]>([])
   const [hasSanctions, setHasSanctions] = useState(false)
 
-  // Estado do Timer
   const [timeLeft, setTimeLeft] = useState('')
   const electionTriggeredRef = useRef(false)
 
-  const isDemocracy = countryData?.systems?.toLowerCase() === 'democracia'
+  const currentSystem = countryData?.systems || countryData?.state_structure || 'Desconhecido'
+  const isDemocracy = currentSystem.toLowerCase().includes('democr')
 
   useEffect(() => {
     async function fetchCountryData() {
@@ -65,13 +61,8 @@ export default function ParliamentPage() {
       const [regionsRes, countriesRes, warsRes, diploRes] = await Promise.all([
         supabase.from('regions').select('id, name').eq('country_id', country.id),
         supabase.from('countries').select('id, name').neq('id', country.id),
-        supabase.from('wars')
-          .select('id, status, attacker:countries!wars_attacker_id_fkey(name), defender:countries!wars_defender_id_fkey(name)')
-          .eq('status', 'active'),
-        supabase.from('diplomacy')
-          .select('id')
-          .or(`country_a_id.eq.${country.id},country_b_id.eq.${country.id}`)
-          .eq('sanctions_active', true)
+        supabase.from('wars').select('id, status, attacker:countries!wars_attacker_id_fkey(name), defender:countries!wars_defender_id_fkey(name)').eq('status', 'active'),
+        supabase.from('diplomacy').select('id').or(`country_a_id.eq.${country.id},country_b_id.eq.${country.id}`).eq('sanctions_active', true)
       ])
       
       setMyRegions(regionsRes.data || [])
@@ -118,7 +109,6 @@ export default function ParliamentPage() {
     fetchHistory()
   }, [showHistoryModal, country?.id, parliament?.last_election_at])
 
-  // ⏱️ Lógica do Timer de Eleição (6 HORAS)
   useEffect(() => {
     if (!parliament?.last_election_at || !isDemocracy || !countryData) {
       setTimeLeft('AUTORITÁRIO')
@@ -169,23 +159,13 @@ export default function ParliamentPage() {
 
     if (!isDemocracy) {
       const res = await forceLawApproval(selectedLaw.id, lawTarget, true)
-      
       if (res.success) {
-        setShowLawModal(false)
-        setSelectedLaw(null)
-        setLawTarget({})
-        alert(`✅ ${res.message}`)
-      } else {
-        alert(`❌ ${res.error}`)
-      }
+        setShowLawModal(false); setSelectedLaw(null); setLawTarget({}); alert(`✅ ${res.message}`)
+      } else { alert(`❌ ${res.error}`) }
     } else {
       const res = await proposeLaw(selectedLaw.id, lawTarget)
-      
       if (res.success) {
-        setShowLawModal(false)
-        setSelectedLaw(null)
-        setLawTarget({})
-        alert(`✅ ${res.message}`)
+        setShowLawModal(false); setSelectedLaw(null); setLawTarget({}); alert(`✅ ${res.message}`)
       } else if (res.requiresForce) {
         const cost = res.forceCost!
         const confirmForce = confirm(
@@ -198,21 +178,13 @@ export default function ParliamentPage() {
           `📉 -${cost.governability}% de Governabilidade\n\n` +
           `Deseja continuar?`
         )
-        
         if (confirmForce) {
           const forceRes = await forceLawApproval(selectedLaw.id, lawTarget, false)
           if (forceRes.success) {
-            setShowLawModal(false)
-            setSelectedLaw(null)
-            setLawTarget({})
-            alert(`✅ ${forceRes.message}`)
-          } else {
-            alert(`❌ ${forceRes.error}`)
-          }
+            setShowLawModal(false); setSelectedLaw(null); setLawTarget({}); alert(`✅ ${forceRes.message}`)
+          } else { alert(`❌ ${forceRes.error}`) }
         }
-      } else {
-        alert(`❌ ${res.error}`)
-      }
+      } else { alert(`❌ ${res.error}`) }
     }
     setProposingLawId(null)
   }
@@ -235,14 +207,31 @@ export default function ParliamentPage() {
     )
   }
 
-  const coalition = parliament.coalition_seats || 0
-  const opposition = parliament.opposition_seats || 0
-  const total = parliament.total_seats || 100
+  // ✅ CORREÇÃO DOS ASSENTOS: Força ser um número e preenche os verdes primeiro
+  const totalSeats = Number(parliament.total_seats) || 100
+  const coalitionSeats = Number(parliament.coalition_seats) || 0
+  const oppositionSeats = Number(parliament.opposition_seats) || 0
 
-  const seats = Array.from({ length: total }, (_, i) => i < coalition ? 'coalition' : 'opposition')
-  const half = Math.ceil(total / 2)
-  const leftSeats = seats.slice(0, half)
-  const rightSeats = seats.slice(half)
+  const leftSeatsCount = Math.ceil(totalSeats / 2)
+  const rightSeatsCount = Math.floor(totalSeats / 2)
+
+  // Cria os assentos garantindo que a contagem bata perfeitamente
+  let seatsRemaining = coalitionSeats
+  const leftSeats = Array.from({ length: leftSeatsCount }, () => {
+    if (seatsRemaining > 0) {
+      seatsRemaining--
+      return 'coalition'
+    }
+    return 'opposition'
+  })
+
+  const rightSeats = Array.from({ length: rightSeatsCount }, () => {
+    if (seatsRemaining > 0) {
+      seatsRemaining--
+      return 'coalition'
+    }
+    return 'opposition'
+  })
 
   const currentForceCost = selectedLaw ? getForceCost() : null
 
@@ -281,7 +270,6 @@ export default function ParliamentPage() {
           <p className="text-white/50 text-sm mt-1">Gerencie as leis e o equilíbrio de poder do seu país.</p>
         </div>
         
-        {/* ⏱️ TIMER DE ELEIÇÃO / AUTORITARISMO */}
         <div className={`border rounded-lg px-4 py-2 flex items-center gap-3 shadow-inner ${isDemocracy ? 'bg-black/30 border-surface-border' : 'bg-red-500/10 border-red-500/30'}`}>
           {isDemocracy ? <Clock size={16} className="text-primary" /> : <ShieldAlert size={16} className="text-red-400" />}
           <div>
@@ -297,14 +285,12 @@ export default function ParliamentPage() {
 
       {/* Sistema de Governo */}
       <div className={`border p-4 rounded-xl flex items-center justify-between ${
-        isDemocracy 
-          ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' 
-          : 'bg-red-500/10 border-red-500/30 text-red-400'
+        isDemocracy ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' : 'bg-red-500/10 border-red-500/30 text-red-400'
       }`}>
         <div className="flex items-center gap-3">
           {isDemocracy ? <Scale size={24} /> : <ShieldAlert size={24} />}
           <div>
-            <p className="font-bold text-sm uppercase tracking-widest">Sistema: {countryData?.systems || 'Desconhecido'}</p>
+            <p className="font-bold text-sm uppercase tracking-widest">Sistema: {currentSystem}</p>
             <p className="text-xs opacity-80 mt-0.5">Estrutura: {countryData?.state_structure}</p>
           </div>
         </div>
@@ -313,7 +299,7 @@ export default function ParliamentPage() {
       {/* ASSENTOS VISUAIS */}
       <div className="bg-surface-card border border-surface-border rounded-xl p-6 shadow-lg">
         <h2 className="text-xs font-bold text-white/50 uppercase tracking-widest mb-4 flex items-center gap-2">
-          <Users size={16} /> Composição da Casa ({total} assentos)
+          <Users size={16} /> Composição da Casa ({totalSeats} assentos)
         </h2>
         
         <div className="flex flex-col sm:flex-row justify-between text-sm font-mono font-bold mb-4 gap-4">
@@ -327,7 +313,7 @@ export default function ParliamentPage() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <span className="text-green-400">{coalitionName}: {coalition}</span>
+                <span className="text-green-400">{coalitionName}: {coalitionSeats}</span>
                 <button onClick={() => setEditingCoalition(true)} className="text-white/30 hover:text-white"><Pencil size={12} /></button>
               </div>
             )}
@@ -342,7 +328,7 @@ export default function ParliamentPage() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <span className="text-red-400">{oppositionName}: {opposition}</span>
+                <span className="text-red-400">{oppositionName}: {oppositionSeats}</span>
                 <button onClick={() => setEditingOpposition(true)} className="text-white/30 hover:text-white"><Pencil size={12} /></button>
               </div>
             )}
@@ -579,7 +565,6 @@ export default function ParliamentPage() {
                       </div>
                       <div>
                         <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Valor (%)</label>
-                        {/* ✅ CORREÇÃO AQUI: O React agora trava o valor entre 0 e 60 */}
                         <input 
                           type="number" 
                           min={0} 
