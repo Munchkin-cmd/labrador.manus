@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-// ✅ Trocado MapIcon por Map para evitar erro de importação
 import { ArrowLeft, Filter, ChevronDown, ChevronUp, Check, X, Map } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
@@ -56,6 +55,7 @@ export default function MapaTestPage() {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<CountryInfo | null>(null)
   
+  // Estados para o Card Inferior
   const [selectedRegion, setSelectedRegion] = useState('Selecione uma região')
   const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null)
   const [selectedRegionImage, setSelectedRegionImage] = useState<string | null>(null)
@@ -168,11 +168,10 @@ export default function MapaTestPage() {
     return true
   })
 
-  // ✅ LÓGICA DE CORES SEM O ISO3_TO_ISO2
+  // ✅ LÓGICA DE CORES PUXANDO DIRETO DO SLUG (Sem ISO3_TO_ISO2)
   const countryVisuals = useMemo(() => {
     return Object.fromEntries(
       countries.flatMap((country) => {
-        // Pega o código ISO3 direto do final do slug. Ex: 'brasil-bra' -> 'BRA'
         const iso3 = country.slug?.split('-').pop()?.toUpperCase()
         return iso3 ? [[iso3, { name: country.name, color: country.color }]] : []
       }),
@@ -187,10 +186,13 @@ export default function MapaTestPage() {
     filterIntl.length > 0
   )
 
+  // ✅ LÓGICA DO ESTADO x REGIÃO
   const handleRegionClick = (regionName: string, countryName: string, regionImageUrl?: string | null, regionId?: string | null) => {
+    // Encontra o país dono do território (Estado)
     const pais = countries.find(c => c.name === countryName)
     if (pais) setSelected(pais)
     
+    // Define a Região física
     setSelectedRegion(regionName)
     setSelectedRegionImage(regionImageUrl || null)
     setSelectedRegionId(regionId || null)
@@ -398,11 +400,12 @@ export default function MapaTestPage() {
         />
       </div>
 
-      {/* CARD INFERIOR */}
+      {/* CARD INFERIOR (Estado + Região) */}
       {(selected || selectedRegion !== 'Selecione uma região') && (
         <div className="fixed bottom-[64px] left-0 right-0 z-[1500] bg-[#111]/95 backdrop-blur-md border-t border-b border-white/10 px-4 py-3 flex items-center justify-between shadow-[0_-10px_30px_rgba(0,0,0,0.5)]">
           
           <div className="flex items-center gap-6 overflow-hidden">
+            {/* Esquerda: Estado (Governo) */}
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full border-2 border-white/20 bg-surface-input flex items-center justify-center overflow-hidden shrink-0">
                 {selectedUser?.flag_url ? (
@@ -417,12 +420,13 @@ export default function MapaTestPage() {
               </div>
             </div>
 
+            {/* Direita: Região (Território) */}
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full border-2 border-primary/50 bg-surface-input flex items-center justify-center overflow-hidden shrink-0">
                 {selectedRegionImage ? (
                   <img src={selectedRegionImage} alt={selectedRegion} className="w-full h-full object-cover" />
                 ) : (
-                  <Map size={18} className="text-primary" /> // ✅ AQUI ESTAVA O ERRO, TROCADO PARA MAP
+                  <Map size={18} className="text-primary" />
                 )}
               </div>
               <div className="flex flex-col">
@@ -441,8 +445,8 @@ export default function MapaTestPage() {
         </div>
       )}
 
-      {/* BOTÃO VOLTAR */}
-      <div className="absolute top-4 right-4 z-[2100]">
+      {/* BOTÃO VOLTAR (Movido para a esquerda) */}
+      <div className="absolute top-4 left-4 z-[2100]">
         <Link href="/game/home" className="flex items-center gap-2 bg-black/60 hover:bg-black/90 text-white px-4 py-2 rounded-lg border border-white/10 transition-colors backdrop-blur-md text-xs font-bold uppercase tracking-widest">
           <ArrowLeft size={16} /> Voltar
         </Link>
