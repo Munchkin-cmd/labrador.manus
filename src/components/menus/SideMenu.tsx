@@ -49,12 +49,9 @@ const MENU_GROUPS: MenuGroup[] = [
     icon: Landmark,
     items: [
       { label: 'PERFIL', href: '/game/state', icon: User },
-      { label: 'PARLAMENTO', href: '/game/parlamento', icon: Users },
       { label: 'POLÍTICAS', href: '/game/politicas', icon: Scale },
       { label: 'IDEOLOGIA', href: '/game/ideologia', icon: Compass },
       { label: 'PROJETOS', href: '/game/projects', icon: FlaskConical },
-      { label: 'REGIÕES', href: '/game/regioes', icon: MapPin },
-      { label: 'CONFIGURAÇÕES', href: '/game/configuracoes', icon: Settings },
     ]
   },
   {

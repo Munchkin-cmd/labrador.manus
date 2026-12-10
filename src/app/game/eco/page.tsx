@@ -7,7 +7,7 @@ import { formatNumber, formatMoney } from '@/utils/format'
 import { 
   Banknote, Coins, Pickaxe, Factory, Droplet, Flame, Trees, Atom, 
   Wheat, Zap, Droplets, Box, Shield, Plane, Bot, Rocket, Radiation, 
-  Anchor, Ship, User, Users, Clock, AlertTriangle, BarChart3, TrendingUp, UserPlus
+  Anchor, Ship, User, Clock, AlertTriangle, BarChart3
 } from 'lucide-react'
 
 const TERRAIN_RESOURCES: Record<string, string[]> = {
@@ -18,7 +18,7 @@ const TERRAIN_RESOURCES: Record<string, string[]> = {
 }
 
 export default function ControlePage() {
-  const { economy, buildings, countryData, economyRpc, loading, error, refetch } = useEco()
+  const { economy, buildings, countryData, economyRpc, loading, error } = useEco()
   const [military, setMilitary] = useState<any>(null)
   const [timeLeft, setTimeLeft] = useState('05:00')
 
@@ -78,12 +78,7 @@ export default function ControlePage() {
   const terrainResources = TERRAIN_RESOURCES[countryData.terrain?.toLowerCase() || 'planicie'] || []
 
   const globalPollution = Number((economy as any).pollution || 0)
-  const globalInflation = economyRpc.inflation || 0
   const pollutionPenalty = Math.max(0.1, 1 - (globalPollution * 0.001))
-  
-  const idh = Number((economy as any).idh || 0)
-  const popGrowth = Number((economy as any).population_growth || 0)
-  const displayPopulation = economyRpc.total_population || 0
 
   const warehouseResources = [
     { icon: <Wheat size={20} />, label: 'Comida', value: (economy as any).food },
@@ -116,44 +111,35 @@ export default function ControlePage() {
   return (
     <div className="flex flex-col gap-6 pb-10 px-4 sm:px-6 pt-68 max-w-5xl mx-auto w-full relative">
       
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-black text-white uppercase tracking-widest flex items-center gap-2">
-            <BarChart3 className="text-primary" /> Controle
-          </h1>
-          <p className="text-white/50 text-sm mt-1">Visão geral dos seus recursos, finanças e poderio militar.</p>
+      {/* ✅ TÍTULO PADRONIZADO (Estilo Doméstico) */}
+      <div className="flex items-center gap-2 mb-2 pl-1 w-full mt-2">
+        <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
+        <div className="text-xs font-bold text-white uppercase tracking-widest flex-1 flex items-center justify-between">
+          <span className="flex items-center gap-2">
+            <BarChart3 size={16} /> CONTROLE E RECURSOS
+          </span>
         </div>
       </div>
 
-      {/* PAINEL DE INDICADORES E RELÓGIO */}
-      <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg">
-        <div className="flex justify-between items-center mb-3">
-          <p className="text-xs font-bold tracking-widest text-white/50 uppercase flex items-center gap-2">
-            <div className="w-1 h-3 bg-primary rounded-full" />
-            Status do Ciclo
-          </p>
-          <div className="flex items-center gap-1.5 bg-surface-input border border-surface-border px-2.5 py-1 rounded-md text-primary font-mono text-sm font-bold shadow-inner">
-            <Clock size={16} /> <span>{timeLeft}</span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div className="text-center p-2 bg-surface-input border border-surface-border rounded-lg">
-            <p className="text-[9px] font-bold text-white/40 uppercase tracking-wider flex items-center justify-center gap-1"><BarChart3 size={10} /> IDH</p>
-            <p className="text-xs font-bold mt-1 font-mono text-blue-400">{idh.toFixed(3)}</p>
-          </div>
-          <div className="text-center p-2 bg-surface-input border border-surface-border rounded-lg">
-            <p className="text-[9px] font-bold text-white/40 uppercase tracking-wider flex items-center justify-center gap-1"><Users size={10} /> População</p>
-            <p className="text-xs font-bold mt-1 font-mono text-purple-400">{formatNumber(displayPopulation)}</p>
-          </div>
-          <div className="text-center p-2 bg-surface-input border border-surface-border rounded-lg">
-            <p className="text-[9px] font-bold text-white/40 uppercase tracking-wider flex items-center justify-center gap-1"><UserPlus size={10} /> Cresc. Pop.</p>
-            <p className="text-xs font-bold mt-1 font-mono text-green-400">+{popGrowth.toFixed(1)}%</p>
-          </div>
-          <div className="text-center p-2 bg-surface-input border border-surface-border rounded-lg">
-            <p className="text-[9px] font-bold text-white/40 uppercase tracking-wider flex items-center justify-center gap-1"><TrendingUp size={10} /> Inflação</p>
-            <p className={`text-xs font-bold mt-1 font-mono ${globalInflation > 10 ? 'text-red-400' : 'text-yellow-400'}`}>{globalInflation.toFixed(1)}%</p>
-          </div>
+      {/* ✅ NOVO BANNER DA MOEDA (Substitui o Status do Ciclo) */}
+      <div className="relative w-full h-32 md:h-40 rounded-xl overflow-hidden border border-surface-border shadow-lg flex items-center justify-center group">
+        <div className="absolute inset-0 bg-surface-input" />
+        <div className="absolute inset-0 bg-gradient-to-r from-primary/20 via-black/40 to-black/80" />
+        
+        <div className="relative z-10 flex flex-col items-center justify-center text-center">
+          {countryData?.currency_logo_url ? (
+            <img 
+              src={countryData.currency_logo_url} 
+              alt="Moeda" 
+              className="w-12 h-12 md:w-16 md:h-16 object-contain mb-2 drop-shadow-lg group-hover:scale-110 transition-transform duration-300" 
+            />
+          ) : (
+            <Coins size={48} className="text-primary/70 mb-2 drop-shadow-lg" />
+          )}
+          <p className="text-white/50 text-[10px] font-mono uppercase tracking-widest mb-1">Moeda Nacional</p>
+          <h2 className="text-white font-black text-2xl md:text-3xl uppercase tracking-widest drop-shadow-md">
+            {countryData.currency || 'Dólar'}
+          </h2>
         </div>
       </div>
 
@@ -175,11 +161,18 @@ export default function ControlePage() {
         </div>
       )}
 
-      {/* ARMAZÉM DE RECURSOS */}
+      {/* ARMAZÉM DE RECURSOS (Com Timer à direita) */}
       <div>
-        <div className="flex items-center gap-2 mb-3 pl-1">
-          <div className="w-1 h-3 bg-primary/60 rounded-full" />
-          <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest font-mono">Armazém de Recursos</p>
+        <div className="flex items-center justify-between mb-3 pl-1">
+          <div className="flex items-center gap-2">
+            <div className="w-1 h-3 bg-primary/60 rounded-full" />
+            <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest font-mono">Armazém de Recursos</p>
+          </div>
+          
+          {/* ✅ TIMER MOVIDO PARA CÁ */}
+          <div className="flex items-center gap-1.5 bg-surface-input border border-surface-border px-2.5 py-1 rounded-md text-primary font-mono text-xs font-bold shadow-inner">
+            <Clock size={14} /> <span>{timeLeft}</span>
+          </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {warehouseResources.map((item) => (

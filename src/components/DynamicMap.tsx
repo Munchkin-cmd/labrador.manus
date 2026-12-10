@@ -8,7 +8,6 @@ import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson'
 
 type MapFeature = Feature<Polygon | MultiPolygon>
 type MapData = FeatureCollection<Polygon | MultiPolygon>
-type MapSource = 'geoboundaries' | 'natural-earth' | 'map-units' | 'map-subunits'
 
 type RawProperties = Record<string, unknown>
 
@@ -16,6 +15,7 @@ type NormalizedProperties = RawProperties & {
   mapCode: string
   mapName: string
   mapId: string
+  naturalEarthKey: string
   copy_offset?: number
 }
 
@@ -25,49 +25,11 @@ interface DynamicMapProps {
   isFilterActive?: boolean
   countryVisuals?: Record<string, { name: string; color: string | null }>
   regionIdsByMapKey?: Record<string, string>
+  regionNamesByMapKey?: Record<string, string>
   territoryVisualsByMapKey?: Record<string, { name: string; color: string | null }>
 }
 
-/**
- * GeoBoundaries fica em public/geoboundaries.
- * O Natural Earth original fica em Script/maps, mas precisa ser convertido
- * para GeoJSON e copiado para public/natural-earth antes do carregamento.
- */
-const MAP_PATHS: Record<MapSource, string[]> = {
-  geoboundaries: [
-    '/geoboundaries/geoBoundariesCGAZ_ADM0_simplified.geojson',
-  ],
-  'natural-earth': [
-    '/natural-earth/ne_50m_admin_0_countries_lakes.geojson',
-  ],
-  'map-units': [
-    '/natural-earth/ne_50m_admin_0_map_units.geojson',
-  ],
-  'map-subunits': [
-    '/natural-earth/ne_50m_admin_0_map_subunits.geojson',
-  ],
-}
-
-const SOURCE_LABELS: Record<MapSource, string> = {
-  geoboundaries: 'geoBoundaries ADM0 simplificado',
-  'natural-earth': 'Natural Earth 1:50m sem lagos de fronteira',
-  'map-units': 'Natural Earth Map Units',
-  'map-subunits': 'Natural Earth Map Subunits',
-}
-
-const COUNTRY_PALETTE = [
-  '#2dd4bf', '#60a5fa', '#f59e0b', '#f472b6', '#a78bfa', '#34d399',
-  '#fb7185', '#22d3ee', '#facc15', '#c084fc', '#4ade80', '#38bdf8',
-  '#fb923c', '#e879f9', '#818cf8', '#84cc16', '#f97316',
-]
-
-function colorForCountry(code: string) {
-  let hash = 0
-  for (let index = 0; index < code.length; index += 1) {
-    hash = (hash * 31 + code.charCodeAt(index)) | 0
-  }
-  return COUNTRY_PALETTE[Math.abs(hash) % COUNTRY_PALETTE.length]
-}
+const MAP_PATH = '/natural-earth/ne_50m_admin_0_countries_lakes.geojson'
 
 function firstText(properties: RawProperties, keys: string[]) {
   for (const key of keys) {
@@ -80,8 +42,6 @@ function firstText(properties: RawProperties, keys: string[]) {
 }
 
 function normalizeProperties(properties: RawProperties = {}): NormalizedProperties {
-  // shapeGroup/shapeName/shapeID são os nomes usados pelo arquivo atual do projeto.
-  // Os demais cobrem os campos mais comuns do geoBoundaries e do Natural Earth.
   const mapCode = firstText(properties, [
     'shapeGroup', 'ISO_A3', 'ADM0_A3', 'SOV_A3', 'SU_A3',
     'GID_0', 'GID_0_code', 'iso_3166_1_alpha_3', 'ISO3', 'country_code',
@@ -96,12 +56,35 @@ function normalizeProperties(properties: RawProperties = {}): NormalizedProperti
     'shapeID', 'GID_0', 'ADM0_A3', 'ISO_A3', 'id', 'ID',
   ]) || mapCode || mapName
 
+  const naturalEarthAdminCode = firstText(properties, ['ADM0_A3', 'ISO_A3', 'SOV_A3', 'shapeGroup']).toUpperCase()
+  const naturalEarthCountryCode = firstText(properties, ['ISO_A2', 'ISO_A3', 'ADM0_A3']).toUpperCase()
+
   return {
     ...properties,
     mapCode,
     mapName,
     mapId,
+    naturalEarthKey: `natural-earth:${naturalEarthAdminCode || mapId}:${naturalEarthCountryCode || mapCode}`,
   }
+}
+
+function findCountryVisual(
+  properties: NormalizedProperties,
+  countryVisuals: Record<string, { name: string; color: string | null }>,
+) {
+  const codes = [
+    properties.mapCode,
+    firstText(properties, ['ISO_A3', 'ADM0_A3', 'SOV_A3', 'SU_A3', 'GID_0', 'shapeGroup']),
+  ]
+    .map((code) => code.trim().toUpperCase())
+    .filter(Boolean)
+
+  for (const code of codes) {
+    const visual = countryVisuals[code]
+    if (visual) return visual
+  }
+
+  return undefined
 }
 
 function shiftFeatureLongitude(feature: MapFeature, offset: number): MapFeature {
@@ -141,32 +124,21 @@ function FitData({ features }: { features: MapFeature[] }) {
   return null
 }
 
-function isAntarctica(properties: NormalizedProperties) {
-  const code = String(properties.mapCode ?? '').toUpperCase()
-  const name = String(properties.mapName ?? '').toLowerCase()
-  return code === 'ATA' || name.includes('antarctica') || name.includes('antártica')
-}
-
-function makeMapKey(source: MapSource, properties: NormalizedProperties) {
-  return `${source === 'geoboundaries' ? 'ADM0' : 'NE_COUNTRY'}:${properties.mapId}`
-}
-
 export default function DynamicMap({
   onRegionClick,
   filteredCountryNames = [],
   isFilterActive = false,
   countryVisuals = {},
   regionIdsByMapKey = {},
+  regionNamesByMapKey = {},
   territoryVisualsByMapKey = {},
 }: DynamicMapProps) {
-  // Começa com uma camada pequena para a página não tentar ler o arquivo
-  // geoBoundaries original de centenas de MB logo na abertura.
-  const [mapSource, setMapSource] = useState<MapSource>('map-units')
   const [mapData, setMapData] = useState<MapData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [search, setSearch] = useState('')
   const [selectedMapKey, setSelectedMapKey] = useState<string | null>(null)
+  
+  const [search, setSearch] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -176,18 +148,10 @@ export default function DynamicMap({
 
     async function load() {
       try {
-        let response: Response | null = null
+        const response = await fetch(MAP_PATH, { cache: 'no-store' })
 
-        for (const candidatePath of MAP_PATHS[mapSource]) {
-          const candidateResponse = await fetch(candidatePath, { cache: 'no-store' })
-          if (candidateResponse.ok) {
-            response = candidateResponse
-            break
-          }
-        }
-
-        if (!response) {
-          throw new Error(`Não foi possível carregar nenhum arquivo de ${mapSource}. Caminhos testados: ${MAP_PATHS[mapSource].join(', ')}`)
+        if (!response.ok) {
+          throw new Error(`Não foi possível carregar o mapa.`)
         }
 
         const parsed = await response.json() as MapData
@@ -221,27 +185,27 @@ export default function DynamicMap({
 
     load()
     return () => { cancelled = true }
-  }, [mapSource])
+  }, [])
 
   const centralFeatures = useMemo(
     () => (mapData?.features ?? []).filter((feature) => Number((feature.properties as NormalizedProperties | null)?.copy_offset ?? 0) === 0),
     [mapData],
   )
 
-  const countryCodes = useMemo(() => {
-    const values = new Set<string>()
-    centralFeatures.forEach((feature) => {
-      const properties = (feature.properties ?? {}) as NormalizedProperties
-      if (properties.mapCode) values.add(properties.mapCode)
-    })
-    return Array.from(values).sort()
-  }, [centralFeatures])
-
   const normalizedSearch = search.trim().toUpperCase()
-  const filteredCodes = useMemo(
-    () => normalizedSearch ? countryCodes.filter((code) => code.includes(normalizedSearch)) : countryCodes,
-    [countryCodes, normalizedSearch],
-  )
+  const filteredCodes = useMemo(() => {
+    if (!normalizedSearch) return []
+
+    return centralFeatures
+      .map((feature) => (feature.properties ?? {}) as NormalizedProperties)
+      .filter((properties) => (
+        properties.mapCode.includes(normalizedSearch)
+        || properties.mapName.toUpperCase().includes(normalizedSearch)
+      ))
+      .map((properties) => properties.mapCode)
+      .filter(Boolean)
+  }, [centralFeatures, normalizedSearch])
+  
   const filterActive = normalizedSearch.length > 0
 
   const externalFilterActive = isFilterActive && filteredCountryNames.length > 0
@@ -253,17 +217,18 @@ export default function DynamicMap({
 
   const onEachFeature = (feature: MapFeature, layer: L.Layer) => {
     const properties = (feature.properties ?? {}) as NormalizedProperties
-    const mapKey = makeMapKey(mapSource, properties)
+    const mapKey = properties.naturalEarthKey
 
     layer.on({
       click: () => {
-        const country = countryVisuals[properties.mapCode]
+        const country = findCountryVisual(properties, countryVisuals)
         const territory = territoryVisualsByMapKey[mapKey]
         const regionId = regionIdsByMapKey[mapKey] ?? null
+        const regionName = regionNamesByMapKey[mapKey] || country?.name || territory?.name || properties.mapName
 
         setSelectedMapKey(mapKey)
         onRegionClick?.(
-          properties.mapName,
+          regionName,
           country?.name || territory?.name || properties.mapName,
           null,
           regionId,
@@ -273,7 +238,7 @@ export default function DynamicMap({
   }
 
   if (loading) {
-    return <div className="flex h-full items-center justify-center bg-[#080b12] text-xs uppercase tracking-widest text-white/50">Carregando {SOURCE_LABELS[mapSource]}...</div>
+    return <div className="flex h-full items-center justify-center bg-[#080b12] text-xs uppercase tracking-widest text-white/50">Carregando Natural Earth...</div>
   }
 
   if (error || !mapData) {
@@ -282,36 +247,33 @@ export default function DynamicMap({
 
   return (
     <div className="relative h-full w-full bg-[#0b4f71]">
-      <div className="absolute left-3 top-3 z-[1000] flex items-center gap-2 rounded-lg border border-white/15 bg-[#07131dcc] p-2 shadow-lg backdrop-blur">
-        <button
-          type="button"
-          onClick={() => setMapSource('geoboundaries')}
-          className={`rounded px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide transition ${mapSource === 'geoboundaries' ? 'bg-cyan-400 text-slate-950' : 'text-white/70 hover:bg-white/10'}`}
-        >
-          geoBoundaries ADM0
-        </button>
-        <button
-          type="button"
-          onClick={() => setMapSource('natural-earth')}
-          className={`rounded px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide transition ${mapSource === 'natural-earth' ? 'bg-cyan-400 text-slate-950' : 'text-white/70 hover:bg-white/10'}`}
-        >
-          Natural Earth
-        </button>
-        <button
-          type="button"
-          onClick={() => setMapSource('map-units')}
-          className={`rounded px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide transition ${mapSource === 'map-units' ? 'bg-cyan-400 text-slate-950' : 'text-white/70 hover:bg-white/10'}`}
-        >
-          Map Units
-        </button>
-        <button
-          type="button"
-          onClick={() => setMapSource('map-subunits')}
-          className={`rounded px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide transition ${mapSource === 'map-subunits' ? 'bg-cyan-400 text-slate-950' : 'text-white/70 hover:bg-white/10'}`}
-        >
-          Map Subunits
-        </button>
-        <span className="border-l border-white/15 pl-2 text-[10px] text-white/50">{centralFeatures.length} entidades</span>
+      
+      {/* ✅ BARRA SUPERIOR: Ajustada para não bater no botão voltar */}
+      <div className="absolute left-[120px] right-3 top-4 z-[1000] flex items-center gap-2 rounded-lg border border-white/15 bg-[#07131dcc] p-2 shadow-lg backdrop-blur max-w-sm md:max-w-md">
+        <div className="flex min-w-[120px] flex-1 items-center gap-2 rounded-md border border-white/10 bg-black/20 px-2">
+          <span className="text-white/40">⌕</span>
+          <input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Filtrar por país..."
+            className="w-full bg-transparent py-1.5 text-xs text-white outline-none placeholder:text-white/35"
+            aria-label="Filtrar países"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="px-1 text-xs text-white/50 hover:text-white"
+              aria-label="Limpar filtro"
+            >
+              ×
+            </button>
+          )}
+        </div>
+        
+        <span className="px-1 text-[10px] text-white/50 font-mono tracking-widest border-l border-white/15 shrink-0">
+          {filterActive ? `${filteredCodes.length}/${centralFeatures.length}` : centralFeatures.length}
+        </span>
       </div>
 
       <MapContainer
@@ -320,27 +282,23 @@ export default function DynamicMap({
         minZoom={2}
         worldCopyJump
         preferCanvas
-        zoomControl
+        zoomControl={false}
         style={{ height: '100%', width: '100%', background: '#0b4f71' }}
       >
         <GeoJSON
-          key={`${mapSource}-${mapData.features.length}-${normalizedSearch}-${Object.keys(countryVisuals).length}`}
+          key={`${mapData.features.length}-${Object.keys(countryVisuals).length}-${Object.keys(regionNamesByMapKey).length}-${normalizedSearch}`}
           data={mapData}
           onEachFeature={onEachFeature}
           style={(feature) => {
             const properties = (feature?.properties ?? {}) as NormalizedProperties
-            const mapKey = makeMapKey(mapSource, properties)
-            const country = countryVisuals[properties.mapCode] || territoryVisualsByMapKey[mapKey]
-            const isPermanentWhite = isAntarctica(properties)
+            const mapKey = properties.naturalEarthKey
+            const country = findCountryVisual(properties, countryVisuals) || territoryVisualsByMapKey[mapKey]
+            
             const isVisible = (!filterActive || filteredCodes.includes(properties.mapCode))
               && (!externalFilterActive || externalFilterCodes.has(properties.mapCode))
 
             if (selectedMapKey === mapKey) {
               return { color: '#f8fafc', weight: 2.2, opacity: 1, fillColor: '#ffffff', fillOpacity: 1 }
-            }
-
-            if (isPermanentWhite) {
-              return { color: '#cbd5e1', weight: 1, opacity: 1, fillColor: '#ffffff', fillOpacity: 1 }
             }
 
             if (!isVisible) {
@@ -351,7 +309,7 @@ export default function DynamicMap({
               color: '#203746',
               weight: 0.9,
               opacity: 0.95,
-              fillColor: country?.color || colorForCountry(properties.mapCode || properties.mapName),
+              fillColor: country?.color || '#64748b',
               fillOpacity: 0.72,
             }
           }}

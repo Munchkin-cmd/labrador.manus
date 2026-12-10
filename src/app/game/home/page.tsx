@@ -15,7 +15,7 @@ import TrustBar from '@/components/home/TrustBar'
 import { useRouter } from 'next/navigation'
 import { 
   ShieldAlert, Handshake, Ban, Swords, ArrowRight, MapPin, 
-  Bell, CheckCircle2, Check, X, BellRing
+  Bell, CheckCircle2, Check, X, BellRing, Settings // ✅ Importação do Settings
 } from 'lucide-react'
 
 // ✅ Configuração visual das notificações
@@ -301,6 +301,25 @@ export default function HomePage() {
 
         <Divider />
 
+        {/* ✅ NOVO BOTÃO DE CONFIGURAÇÕES ADICIONADO AQUI */}
+        <Link 
+          href="/game/configuracoes" 
+          className="flex items-center justify-between bg-surface-card border border-surface-border hover:border-primary/50 hover:bg-white/5 transition-all rounded-lg p-4 shadow-lg group"
+        >
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary border border-primary/20 group-hover:scale-110 transition-transform shrink-0">
+              <Settings size={20} />
+            </div>
+            <div className="flex flex-col text-left">
+              <span className="text-white font-bold text-sm uppercase tracking-wider mb-0.5">Configurações</span>
+              <span className="text-white/40 text-[10px] font-mono uppercase tracking-widest">Gerencie seu país, perfil e preferências</span>
+            </div>
+          </div>
+          <ArrowRight size={18} className="text-white/30 group-hover:text-primary transition-colors group-hover:translate-x-1 shrink-0" />
+        </Link>
+
+        <Divider />
+
         <div className="flex flex-col">
           <div className="flex items-center justify-between mb-2 pl-1">
             <div className="flex items-center gap-2">
@@ -438,7 +457,6 @@ export default function HomePage() {
             ) : (
               <div className="flex flex-col gap-3">
                 {myWars.slice(0, 3).map((war: War) => {
-                  // ✅ CORREÇÃO 1: damage_to_attacker é o dano causado PELO atacante.
                   const attDmg = war.damage_to_attacker || 0
                   const defDmg = war.damage_to_defender || 0
                   const totalDmg = attDmg + defDmg
@@ -452,7 +470,6 @@ export default function HomePage() {
                           <div className="flex items-center gap-2">
                             <MapPin size={14} className="text-emerald-400" />
                             <span className="text-white font-bold text-xs uppercase tracking-wider">
-                              {/* ✅ CORREÇÃO 2: Apenas a região alvo sendo invadida */}
                               Invasão: {war.defender_region?.name || 'Região Alvo'}
                             </span>
                           </div>

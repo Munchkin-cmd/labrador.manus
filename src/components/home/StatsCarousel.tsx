@@ -12,7 +12,6 @@ export function WorldStatsCarousel({ stats }: WorldProps) {
     [
       { label: 'Países',      value: formatNumber(stats.total_countries) },
       { label: 'Ativos',      value: formatNumber(stats.active_countries) },
-      { label: 'Regiões',     value: formatNumber(stats.total_regions) },
     ],
     [
       { label: 'Edifícios',   value: formatNumber(stats.total_buildings) },

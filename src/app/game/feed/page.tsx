@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useFeed, CATEGORIES, Article } from '@/hooks/useFeed'
 import { formatTime } from '@/utils/format'
+import { Plus } from 'lucide-react' // ✅ Ícone para o novo botão
 
 // ✅ Função mágica que limpa HTML e símbolos do Markdown
 function createCleanPreview(content: string) {
@@ -21,7 +22,6 @@ export default function FeedPage() {
   const { articles, loading, hasMore, loadMore, voteArticle } = useFeed()
 
   return (
-    // ✅ CORREÇÃO: pt-20 alterado para pt-[68px] (equivalente ao pt-17)
     <div className="flex flex-col pb-10 min-h-screen w-full max-w-4xl mx-auto px-4 sm:px-6 pt-68">
       
       {/* HEADER DO FEED */}
@@ -29,6 +29,15 @@ export default function FeedPage() {
         <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
         <p className="text-xs font-bold tracking-widest text-white uppercase">Feed Global</p>
       </div>
+
+      {/* ✅ NOVO BOTÃO NEW FEED NO TOPO */}
+      <Link
+        href="/game/feed/novo-artigo"
+        className="flex items-center justify-center gap-2 w-full py-3.5 mb-6 bg-primary text-white font-bold uppercase tracking-widest text-sm rounded-xl shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:bg-primary-dark transition-all active:scale-[0.98] border border-primary/50"
+      >
+        <Plus size={18} />
+        New Feed
+      </Link>
 
       <div className="flex flex-col gap-4">
         {loading && articles.length === 0 && (
@@ -57,15 +66,8 @@ export default function FeedPage() {
         )}
       </div>
 
-      {/* BOTÃO FLUTUANTE (FAB) */}
-      <Link
-        href="/game/feed/novo-artigo"
-        className="fixed bottom-20 right-4 sm:right-[max(1rem,calc(50vw-20rem))] w-14 h-14 rounded-full bg-primary shadow-[0_0_20px_rgba(59,130,246,0.4)]
-                   flex items-center justify-center text-2xl text-white z-30 font-light
-                   hover:bg-primary-dark transition-all active:scale-95 border border-primary/50"
-      >
-        +
-      </Link>
+      {/* ❌ O botão flutuante (FAB) antigo foi removido daqui */}
+
     </div>
   )
 }

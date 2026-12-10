@@ -3,19 +3,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { ArrowLeft, Filter, ChevronDown, ChevronUp, Check } from 'lucide-react'
+// ✅ Trocado MapIcon por Map para evitar erro de importação
+import { ArrowLeft, Filter, ChevronDown, ChevronUp, Check, X, Map } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
-import { ISO3_TO_ISO2 } from '@/lib/iso3ToIso2'
 
 const DynamicMap = dynamic(
   () => import('@/components/DynamicMap'),
-  { ssr: false, loading: () => <div className="flex items-center justify-center h-full text-white/50 text-xs font-mono uppercase tracking-widest">Carregando mapa regional...</div> }
+  { 
+    ssr: false, 
+    loading: () => <div className="flex h-full w-full items-center justify-center bg-[#080b12] text-white/50 text-xs font-mono uppercase tracking-widest">Carregando mapa...</div> 
+  }
 )
-
-// ✅ Card "Estado / Região" no topo do mapa.
-// Está desligado por enquanto. Para voltar a mostrar, troque para true.
-const SHOW_STATE_REGION_CARD = false
 
 interface CountryInfo {
   id: number
@@ -56,9 +55,11 @@ export default function MapaTestPage() {
   
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<CountryInfo | null>(null)
+  
   const [selectedRegion, setSelectedRegion] = useState('Selecione uma região')
   const [selectedRegionId, setSelectedRegionId] = useState<string | null>(null)
   const [selectedRegionImage, setSelectedRegionImage] = useState<string | null>(null)
+  
   const [loading, setLoading] = useState(true)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
@@ -167,20 +168,12 @@ export default function MapaTestPage() {
     return true
   })
 
+  // ✅ LÓGICA DE CORES SEM O ISO3_TO_ISO2
   const countryVisuals = useMemo(() => {
-    const iso3ByIso2 = Object.fromEntries(
-      Object.entries(ISO3_TO_ISO2).map(([iso3, iso2]) => [iso2, iso3]),
-    )
-
     return Object.fromEntries(
       countries.flatMap((country) => {
-        const iso2 = country.slug?.split('-').pop()?.toUpperCase()
-        const normalizedName = country.name.trim().toLowerCase()
-        const iso3 = normalizedName === 'kosovo'
-          ? 'XKX'
-          : iso2
-            ? iso3ByIso2[iso2]
-            : undefined
+        // Pega o código ISO3 direto do final do slug. Ex: 'brasil-bra' -> 'BRA'
+        const iso3 = country.slug?.split('-').pop()?.toUpperCase()
         return iso3 ? [[iso3, { name: country.name, color: country.color }]] : []
       }),
     )
@@ -197,9 +190,17 @@ export default function MapaTestPage() {
   const handleRegionClick = (regionName: string, countryName: string, regionImageUrl?: string | null, regionId?: string | null) => {
     const pais = countries.find(c => c.name === countryName)
     if (pais) setSelected(pais)
+    
     setSelectedRegion(regionName)
     setSelectedRegionImage(regionImageUrl || null)
     setSelectedRegionId(regionId || null)
+  }
+
+  const handleCloseCard = () => {
+    setSelected(null)
+    setSelectedRegion('Selecione uma região')
+    setSelectedRegionId(null)
+    setSelectedRegionImage(null)
   }
 
   const selectedUser = selected
@@ -271,43 +272,30 @@ export default function MapaTestPage() {
   }
 
   return (
-    <div className="relative flex h-screen w-screen overflow-hidden bg-surface">
+    <div className="relative flex h-[100dvh] w-screen overflow-hidden bg-[#0b4f71]">
       
-      {/* OVERLAY ESCURO (Z-INDEX ALTO) */}
+      {/* OVERLAY ESCURO */}
       {isMenuOpen && (
         <div className="fixed inset-0 z-[2000] bg-black/60 backdrop-blur-sm transition-opacity" onClick={() => setIsMenuOpen(false)} />
       )}
 
-      {/* PAINEL LATERAL (Z-INDEX ALTO) */}
+      {/* PAINEL LATERAL */}
       <div className={`fixed inset-y-0 left-0 z-[2100] w-[85%] max-w-[400px] bg-surface-card border-r border-surface-border shadow-2xl transform transition-transform duration-300 ease-in-out ${isMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         
-        {/* BOTÃO DE FILTRO */}
         <button 
-          onClick={() => setIsMenuOpen((open) => {
-            const nextOpen = !open
-            if (nextOpen) {
-              setSelected(null)
-              setSelectedRegion('Selecione uma região')
-              setSelectedRegionId(null)
-              setSelectedRegionImage(null)
-            }
-            return nextOpen
-          })}
+          onClick={() => setIsMenuOpen(!isMenuOpen)}
           className={`absolute top-1/2 -translate-y-1/2 right-0 translate-x-full z-[2100] py-4 px-1.5 border border-l-0 rounded-r-lg shadow-[4px_0_15px_rgba(0,0,0,0.3)] flex flex-col items-center gap-2 transition-colors duration-300 ${isMenuOpen ? 'bg-primary border-primary text-white' : 'bg-surface-card border-surface-border text-white hover:bg-surface-input'}`}
         >
           <Filter size={18} />
           <span className="text-[9px] font-bold uppercase tracking-widest [writing-mode:vertical-lr] rotate-180">Filtro</span>
         </button>
 
-        {/* CONTEÚDO DA LISTA */}
         <div className="flex flex-col h-full overflow-y-auto p-4 custom-scrollbar">
-          
           <div className="flex items-center gap-2 mb-4">
             <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
             <p className="text-xs font-bold tracking-widest text-white uppercase font-mono">Mapa Mundial</p>
           </div>
 
-          {/* INPUT DE BUSCA */}
           <input
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -315,7 +303,6 @@ export default function MapaTestPage() {
             className="input-field w-full mb-4 bg-surface-input text-sm"
           />
 
-          {/* SISTEMA DE FILTROS EM SANFONA */}
           <div className="flex flex-col gap-2 mb-6">
             <FilterBox title="Terreno" section="terrain" active={filterTerrain} setActive={setFilterTerrain} options={[
               { label: 'Planície', value: 'planicie' },
@@ -351,7 +338,6 @@ export default function MapaTestPage() {
             <span className="text-primary font-bold">{filtered.length} países</span>
           </p>
 
-          {/* RENDERIZAÇÃO DA LISTA */}
           {loading ? (
             <div className="flex flex-col gap-2">{[1,2,3,4,5].map(i => <div key={i} className="h-16 bg-surface-input border border-surface-border rounded-xl animate-pulse" />)}</div>
           ) : (
@@ -400,8 +386,8 @@ export default function MapaTestPage() {
         </div>
       </div>
 
-      {/* MAPA REGIONAL OFICIAL */}
-      <div className="flex-1 h-full relative z-0">
+      {/* MAPA */}
+      <div className="absolute inset-0 z-0">
         <DynamicMap
           onRegionClick={handleRegionClick}
           filteredCountryNames={isMapFilterActive ? filtered.map(c => c.name) : []}
@@ -412,58 +398,50 @@ export default function MapaTestPage() {
         />
       </div>
 
-      {/* CABEÇALHO DE ESTADO E REGIÃO (desligado por enquanto: SHOW_STATE_REGION_CARD) */}
-      {SHOW_STATE_REGION_CARD && !isMenuOpen && (
-        <header className="pointer-events-none absolute left-1/2 top-4 z-[1000] flex w-[min(720px,calc(100%-2rem))] -translate-x-1/2 items-center gap-5 rounded-2xl border border-white/10 bg-black/75 px-5 py-3 text-white shadow-2xl backdrop-blur-xl">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary/70 bg-surface-input text-2xl shadow-[0_0_20px_rgba(59,130,246,0.25)]">
-            {selectedUser?.flag_url ? (
-              <img src={selectedUser.flag_url} alt={selectedName} className="h-full w-full object-cover" />
-            ) : (
-              <span>{selected?.flag_emoji || '◉'}</span>
-            )}
-          </div>
-
-          <div className="grid min-w-0 flex-1 grid-cols-2 divide-x divide-white/10">
-            <div className="min-w-0 pr-5">
-              <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-blue-300">Estado</p>
-              {selected?.slug ? (
-                <Link
-                  href={`/game/pais/${selected.slug}`}
-                  className="pointer-events-auto mt-1 block truncate text-sm font-bold uppercase tracking-wider text-white transition hover:text-primary hover:underline"
-                >
-                  {selectedName}
-                </Link>
-              ) : (
-                <p className="mt-1 truncate text-sm font-bold uppercase tracking-wider text-white">{selectedName}</p>
-              )}
-            </div>
-            <div className="min-w-0 pl-5">
-              <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-blue-300">Região</p>
-              <div className="mt-1 flex items-center gap-2">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary/50 bg-surface-input text-sm">
-                  {selectedRegionImage || selectedUser?.flag_url ? (
-                    <img src={selectedRegionImage || selectedUser?.flag_url || ''} alt={selectedRegion} className="h-full w-full object-cover" />
-                  ) : (
-                    <span aria-hidden="true">🗺️</span>
-                  )}
-                </div>
-                {selectedRegionId && selectedRegion !== 'Selecione uma região' ? (
-                  <Link
-                    href={`/game/regiao/${selectedRegionId}`}
-                    className="pointer-events-auto mt-1 block truncate text-sm font-bold uppercase tracking-wider text-white transition hover:text-primary hover:underline"
-                  >
-                    {selectedRegion}
-                  </Link>
+      {/* CARD INFERIOR */}
+      {(selected || selectedRegion !== 'Selecione uma região') && (
+        <div className="fixed bottom-[64px] left-0 right-0 z-[1500] bg-[#111]/95 backdrop-blur-md border-t border-b border-white/10 px-4 py-3 flex items-center justify-between shadow-[0_-10px_30px_rgba(0,0,0,0.5)]">
+          
+          <div className="flex items-center gap-6 overflow-hidden">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full border-2 border-white/20 bg-surface-input flex items-center justify-center overflow-hidden shrink-0">
+                {selectedUser?.flag_url ? (
+                  <img src={selectedUser.flag_url} alt={selectedName} className="w-full h-full object-cover" />
                 ) : (
-                  <p className="mt-1 truncate text-sm font-bold uppercase tracking-wider text-white">{selectedRegion}</p>
+                  <span className="text-xl">{selected?.flag_emoji || '🏳️'}</span>
                 )}
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[9px] font-bold uppercase tracking-widest text-blue-300">Estado</span>
+                <span className="text-sm font-bold text-white truncate max-w-[120px]">{selectedName}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full border-2 border-primary/50 bg-surface-input flex items-center justify-center overflow-hidden shrink-0">
+                {selectedRegionImage ? (
+                  <img src={selectedRegionImage} alt={selectedRegion} className="w-full h-full object-cover" />
+                ) : (
+                  <Map size={18} className="text-primary" /> // ✅ AQUI ESTAVA O ERRO, TROCADO PARA MAP
+                )}
+              </div>
+              <div className="flex flex-col">
+                <span className="text-[9px] font-bold uppercase tracking-widest text-blue-300">Região</span>
+                <span className="text-sm font-bold text-white truncate max-w-[120px]">{selectedRegion}</span>
               </div>
             </div>
           </div>
-        </header>
+
+          <button 
+            onClick={handleCloseCard}
+            className="w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white transition-colors shrink-0"
+          >
+            <X size={16} />
+          </button>
+        </div>
       )}
 
-      {/* BOTÃO VOLTAR (Z-INDEX ALTO) */}
+      {/* BOTÃO VOLTAR */}
       <div className="absolute top-4 right-4 z-[2100]">
         <Link href="/game/home" className="flex items-center gap-2 bg-black/60 hover:bg-black/90 text-white px-4 py-2 rounded-lg border border-white/10 transition-colors backdrop-blur-md text-xs font-bold uppercase tracking-widest">
           <ArrowLeft size={16} /> Voltar

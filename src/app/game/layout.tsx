@@ -2,13 +2,11 @@
 
 // src/app/game/layout.tsx
 import Header from '@/components/layout/Header'
-import { TourProvider } from '@/components/GameTour'
 
 export default function GameLayout({ children }: { children: React.ReactNode }) {
   return (
     // ✅ Fundo dinâmico (Claro ou Escuro) e transição suave
     <div className="relative flex flex-col min-h-screen overflow-hidden bg-background transition-colors duration-300">
-      <TourProvider>
         {/* ✅ Header */}
         <Header />
 
@@ -23,7 +21,6 @@ export default function GameLayout({ children }: { children: React.ReactNode }) 
             {children}
           </div>
         </main>
-      </TourProvider>
     </div>
   )
 }

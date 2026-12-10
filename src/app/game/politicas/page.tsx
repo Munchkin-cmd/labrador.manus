@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
+import { useCountry } from '@/hooks/useCountry'
 import { Landmark, Scale, TrendingUp, ShieldAlert, Globe, CheckCircle2, Image as ImageIcon, Loader2 } from 'lucide-react'
 
 const CATEGORIES = [
@@ -26,6 +27,8 @@ type Policy = {
 
 export default function PoliticsPage() {
   const { country } = useAuthStore()
+  const { data: countryData, profile } = useCountry() // ✅ Puxando os dados visuais do país
+
   const [activeCategory, setActiveCategory] = useState('todas')
   const [policies, setPolicies] = useState<Policy[]>([])
   const [loading, setLoading] = useState(true)
@@ -80,16 +83,41 @@ export default function PoliticsPage() {
   return (
     <div className="flex flex-col pb-10 pt-68 max-w-6xl mx-auto w-full px-4 gap-6">
       
-      <div className="relative w-full h-64 rounded-2xl overflow-hidden border border-surface-border shadow-2xl flex flex-col items-center justify-center text-center p-6">
-        <div className="absolute inset-0 bg-cover bg-center opacity-40" style={{ backgroundImage: 'url(https://images.unsplash.com/photo-1529107386315-e1a2ed48a620?q=80&w=1200)' }} />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-[#0a0f18]/60 to-transparent" />
-        <div className="relative z-10 flex flex-col items-center">
-          <div className="w-16 h-16 bg-primary/20 rounded-full flex items-center justify-center mb-4 border border-primary/30">
-            <Landmark size={32} className="text-primary" />
-          </div>
-          <h1 className="text-3xl md:text-5xl font-black text-white uppercase tracking-widest mb-3 drop-shadow-lg">Políticas Internas</h1>
-          <p className="text-white/70 text-sm md:text-base max-w-2xl font-mono">Políticas ativas no seu país. Você pode gerenciá-las a qualquer momento na aba de Projetos.</p>
+      {/* ✅ NOVO BANNER DINÂMICO (Estilo Parlamento) */}
+      <div className="relative w-full h-56 md:h-64 rounded-xl overflow-hidden border border-surface-border shadow-2xl flex flex-col items-center justify-center text-center">
+        {profile?.banner_urls?.[0] ? (
+          <img src={profile.banner_urls[0]} alt="Banner" className="absolute inset-0 w-full h-full object-cover opacity-40" />
+        ) : (
+          <div className="absolute inset-0 bg-surface-card" />
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-surface-card via-surface-card/60 to-transparent" />
+        
+        <div className="relative z-10 flex flex-col items-center p-4">
+          {profile?.flag_url ? (
+            <div className="w-20 h-14 rounded-md overflow-hidden border border-surface-border shadow-lg bg-surface-input flex items-center justify-center mb-3">
+              <img src={profile.flag_url} alt="Bandeira" className="w-full h-full object-cover" />
+            </div>
+          ) : (
+            <span className="text-5xl drop-shadow-lg mb-3">{countryData?.flag_emoji || '🏳️'}</span>
+          )}
+          <h2 className="text-white font-black text-2xl md:text-3xl text-center uppercase tracking-widest drop-shadow-md">
+            {countryData?.name || 'Carregando...'}
+          </h2>
+          <p className="text-primary/80 text-[11px] font-mono font-bold uppercase tracking-widest mt-1">
+            CAPITAL: {countryData?.capital || '---'}
+          </p>
         </div>
+      </div>
+
+      {/* TÍTULO DA PÁGINA E FILTROS */}
+      <div className="flex flex-col items-center gap-4 mt-2">
+        <h1 className="text-2xl md:text-3xl font-black text-white uppercase tracking-widest flex items-center gap-3 drop-shadow-lg">
+          <Landmark className="text-primary" size={32} />
+          Políticas Internas
+        </h1>
+        <p className="text-white/50 text-sm font-mono text-center">
+          Políticas ativas no seu país. Você pode gerenciá-las a qualquer momento na aba de Projetos.
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-2 justify-center border-b border-surface-border pb-4">
