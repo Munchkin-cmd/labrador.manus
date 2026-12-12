@@ -1,596 +1,488 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase/client'
-import { useAuthStore } from '@/store/authStore'
-import { formatMoney, formatNumber } from '@/utils/format'
-import { ArrowLeft, Upload, Loader2 } from 'lucide-react'
-import { BUILDING_IMAGES } from '@/components/buildingImages'
+import { formatNumber, formatPopulation } from '@/utils/format'
+import { 
+  ArrowLeft, MapPin, Landmark, Users, Building2, 
+  Activity, ShieldAlert, Zap, TrendingUp, Mountain, TreePine,
+  Droplets, Swords, Plane, Target, Rocket, Anchor, Shield, Crosshair
+} from 'lucide-react'
 
-const DEFAULT_BG =
-  'https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?q=80&w=2000&auto=format&fit=crop'
-const FALLBACK_IMG =
-  'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?q=80&w=400&auto=format&fit=crop'
-
-/**
- * Hipótese provisória: o RPC construct_building ainda não expõe a regra oficial
- * do progressivo. Até essa regra ser confirmada no banco, cada edifício já
- * existente na região acrescenta 5% ao custo e à manutenção.
- */
-const PROGRESSIVE_RATE_PER_BUILDING = 5
-
-type RpcResult = {
-  success: boolean
-  error?: string
-  message?: string
+interface RegionData {
+  id: string
+  name: string
+  population: number | null
+  pollution: number | null
+  diseases: number | null
+  population_growth: number | null
+  idh: number | null
+  biome: string | null
+  relief: string | null
+  is_coast: boolean | null
+  image_url: string | null
+  coat_of_arms_source_url: string | null
+  country_id: number
+  countries: {
+    name: string
+    slug: string
+    regime: string | null
+  } | null
 }
 
-type PricePairProps = {
-  label: string
-  baseValue: number
-  quantity: number
-  progressiveRate: number
-  inflationRate: number
-  money?: boolean
-  showZero?: boolean
-  className?: string
+interface BorderRow {
+  id: string
+  region_id: string
+  neighboring_region_id: string
+  border_type: 'land'
+  is_active: boolean
 }
 
-function toNumber(value: unknown): number {
-  const parsed = Number(value ?? 0)
-  return Number.isFinite(parsed) ? parsed : 0
+interface NeighborRegionData {
+  id: string
+  name: string
+  biome: string | null
+  relief: string | null
+  is_coast: boolean | null
+  coat_of_arms_source_url: string | null
 }
 
-function round(value: number): number {
-  return Math.round(toNumber(value))
+interface BorderData {
+  id: string
+  neighboring_region_id: string
+  border_type: 'land'
+  neighboring_region: NeighborRegionData | null
 }
 
-function inflationFactor(inflationRate: number): number {
-  // A inflação é percentual: 5 significa 5%, portanto divide por 100.
-  return 1 + Math.max(0, toNumber(inflationRate)) / 100
+interface ProductionTax {
+  name: string
+  bonus: number
 }
 
-function progressiveFactor(progressiveRate: number): number {
-  return 1 + Math.max(0, toNumber(progressiveRate)) / 100
+interface TerrainRuleData {
+  building: {
+    type: string
+    produces: string | null
+  } | null
 }
 
-function adjustedValue(
-  baseValue: number,
-  quantity: number,
-  progressiveRate: number,
-  inflationRate: number,
-): number {
-  const oldValue = toNumber(baseValue) * Math.max(0, toNumber(quantity))
-  return round(
-    oldValue *
-      progressiveFactor(progressiveRate) *
-      inflationFactor(inflationRate),
-  )
+const getBiomeColor = (biome: string) => {
+  const b = biome.toLowerCase()
+  if (b.includes('deserto')) return 'text-yellow-500 bg-yellow-500/10 border-yellow-500/30'
+  if (b.includes('floresta')) return 'text-green-500 bg-green-500/10 border-green-500/30'
+  if (b.includes('taiga')) return 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30'
+  if (b.includes('pradaria')) return 'text-lime-500 bg-lime-500/10 border-lime-500/30'
+  return 'text-gray-400 bg-gray-500/10 border-gray-500/30'
 }
 
-function oldValue(baseValue: number, quantity: number): number {
-  return round(toNumber(baseValue) * Math.max(0, toNumber(quantity)))
+const getReliefColor = (relief: string) => {
+  const r = relief.toLowerCase()
+  if (r.includes('planicie') || r.includes('planície')) return 'text-blue-400 bg-blue-500/10 border-blue-500/30'
+  if (r.includes('planalto')) return 'text-orange-400 bg-orange-500/10 border-orange-500/30'
+  if (r.includes('montanha')) return 'text-stone-400 bg-stone-500/10 border-stone-500/30'
+  if (r.includes('colina')) return 'text-amber-500 bg-amber-500/10 border-amber-500/30'
+  return 'text-gray-400 bg-gray-500/10 border-gray-500/30'
 }
 
-function PricePair({
-  label,
-  baseValue,
-  quantity,
-  progressiveRate,
-  inflationRate,
-  money = false,
-  showZero = false,
-  className = 'text-white',
-}: PricePairProps) {
-  const old = oldValue(baseValue, quantity)
-  const adjusted = adjustedValue(
-    baseValue,
-    quantity,
-    progressiveRate,
-    inflationRate,
-  )
-
-  if (old <= 0 && !showZero) return null
-
-  const format = (value: number) =>
-    money ? formatMoney(value) : formatNumber(value)
-
-  return (
-    <span className={className}>
-      {label}:{' '}
-      <span className="text-white/40 line-through">{format(old)}</span>{' '}
-      <strong>{format(adjusted)}</strong>
-    </span>
-  )
-}
-
-export default function RegionDetailPage() {
+export default function RegionPage() {
   const params = useParams()
   const router = useRouter()
-  const { country } = useAuthStore()
   const regionId = params.id as string
 
-  const [region, setRegion] = useState<any>(null)
-  const [economy, setEconomy] = useState<any>(null)
-  const [catalog, setCatalog] = useState<any[]>([])
-  const [buildings, setBuildings] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [selectedCategory, setSelectedCategory] = useState('')
-  const [uploading, setUploading] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const [buildQty, setBuildQty] = useState<Record<string, number | undefined>>({})
-  const [isBuilding, setIsBuilding] = useState<string | null>(null)
-
-  async function loadData() {
-    if (!regionId || !country?.id) return
-
-    try {
-      const [regionRes, ecoRes, catRes, bldRes] = await Promise.all([
-        supabase.from('regions').select('*').eq('id', regionId).single(),
-        supabase
-          .from('economy')
-          .select('*')
-          .eq('country_id', country.id)
-          .maybeSingle(),
-        supabase.from('building_catalog').select('*').order('category'),
-        supabase
-          .from('buildings')
-          .select('*')
-          .eq('region_id', regionId)
-          .eq('is_built', true),
-      ])
-
-      if (regionRes.error || !regionRes.data) {
-        alert('Região não encontrada.')
-        router.push('/game/regioes')
-        return
-      }
-
-      setRegion(regionRes.data)
-      setEconomy(ecoRes.data)
-      setCatalog(catRes.data || [])
-      setBuildings(bldRes.data || [])
-
-      if (catRes.data?.length) {
-        const categories = [
-          ...new Set(catRes.data.map((item: any) => item.category)),
-        ]
-        setSelectedCategory(categories[0] as string)
-      }
-    } catch (error) {
-      console.error(error)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [region, setRegion] = useState<RegionData | null>(null)
+  const [borders, setBorders] = useState<BorderData[]>([])
+  const [residentsCount, setResidentsCount] = useState(0)
+  const [factoriesCount, setFactoriesCount] = useState(0)
+  const [productionTaxes, setProductionTaxes] = useState<ProductionTax[]>([])
 
   useEffect(() => {
-    loadData()
-  }, [regionId, country?.id])
+    async function fetchRegionData() {
+      if (!regionId) return
+      setLoading(true)
 
-  async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file || !country?.id) return
+      // 1. Busca a Região Atual
+      const { data: regionData, error: regionError } = await supabase
+        .from('regions')
+        .select(`*, countries (name, slug, regime)`)
+        .eq('id', regionId)
+        .maybeSingle()
 
-    setUploading(true)
-    const fileExt = file.name.split('.').pop()
-    const filePath = `${country.id}_${regionId}_${Date.now()}.${fileExt}`
-
-    const { error: uploadError } = await supabase.storage
-      .from('regions')
-      .upload(filePath, file, { upsert: true })
-
-    if (uploadError) {
-      alert(
-        `Erro no upload. O bucket 'regions' é público? Detalhe: ${uploadError.message}`,
-      )
-      setUploading(false)
-      return
-    }
-
-    const { data: urlData } = supabase.storage
-      .from('regions')
-      .getPublicUrl(filePath)
-
-    await supabase
-      .from('regions')
-      .update({ image_url: urlData.publicUrl })
-      .eq('id', regionId)
-
-    setRegion((current: any) => ({ ...current, image_url: urlData.publicUrl }))
-    setUploading(false)
-  }
-
-  async function handleBuild(buildingType: string) {
-    if (!country?.id) return
-
-    const quantity = Math.max(1, Math.floor(toNumber(buildQty[buildingType]) || 1))
-    const catalogItem = catalog.find(item => item.type === buildingType)
-    const inflation = Math.max(0, toNumber(economy?.inflation))
-    const existingBuildings = buildings.reduce(
-      (total, building) => total + toNumber(building.quantity || 1),
-      0,
-    )
-    const progressive = existingBuildings * PROGRESSIVE_RATE_PER_BUILDING
-
-    // Esta validação é apenas um retorno visual rápido. O RPC continua sendo
-    // a autoridade final, pois precisa validar todos os recursos no banco.
-    if (catalogItem && economy) {
-      const requiredMoney = adjustedValue(
-        catalogItem.cost_money,
-        quantity,
-        progressive,
-        inflation,
-      )
-
-      if (toNumber(economy.money) < requiredMoney) {
-        alert(
-          `Dinheiro insuficiente. Necessário: ${formatMoney(requiredMoney)}, disponível: ${formatMoney(toNumber(economy.money))}`,
-        )
+      if (regionError || !regionData) {
+        console.error(regionError)
+        setLoading(false)
         return
       }
+      
+      const typedRegion = regionData as RegionData
+      setRegion(typedRegion)
+
+      // 2. Habitantes
+      const countryId = typedRegion.country_id as number
+      if (countryId) {
+        const { count: usersCount } = await supabase
+          .from('users')
+          .select('*', { count: 'exact', head: true })
+          .eq('country_id', countryId)
+        setResidentsCount(usersCount || 0)
+      }
+
+      // 3. Edifícios
+      const { count: bldCount } = await supabase
+        .from('buildings')
+        .select('*', { count: 'exact', head: true })
+        .eq('region_id', regionId as string)
+      setFactoriesCount(bldCount || 0)
+
+      // 4. Fronteiras: a relação é canônica e pode guardar a região atual
+      // em qualquer um dos dois lados. Por isso, a consulta precisa usar OR.
+      const { data: bordersRaw, error: bordersError } = await supabase
+        .from('region_borders')
+        .select('id, region_id, neighboring_region_id, border_type, is_active')
+        .or(`region_id.eq.${regionId},neighboring_region_id.eq.${regionId}`)
+        .eq('border_type', 'land')
+        .eq('is_active', true)
+        .returns<BorderRow[]>()
+
+      if (bordersError) {
+        console.error('Erro ao buscar fronteiras:', bordersError)
+        setBorders([])
+      } else if (bordersRaw && bordersRaw.length > 0) {
+        const neighborIds = bordersRaw.map(border =>
+          border.region_id === regionId
+            ? border.neighboring_region_id
+            : border.region_id
+        )
+
+        const { data: neighborsData, error: neighborsError } = await supabase
+          .from('regions')
+          .select('id, name, biome, relief, is_coast, coat_of_arms_source_url')
+          .in('id', neighborIds)
+          .returns<NeighborRegionData[]>()
+
+        if (neighborsError) {
+          console.error('Erro ao buscar regiões vizinhas:', neighborsError)
+          setBorders([])
+        } else {
+          const formattedBorders: BorderData[] = bordersRaw.map(border => {
+            const neighboringRegionId = border.region_id === regionId
+              ? border.neighboring_region_id
+              : border.region_id
+            const neighbor = neighborsData?.find(region => region.id === neighboringRegionId) ?? null
+
+            return {
+              id: border.id,
+              neighboring_region_id: neighboringRegionId,
+              border_type: border.border_type,
+              neighboring_region: neighbor
+            }
+          })
+          setBorders(formattedBorders)
+        }
+      } else {
+        setBorders([])
+      }
+
+      // 5. Modificadores de Produção.
+      // terrain_id é UUID; primeiro localizamos o terreno pelo biome e relief.
+      const biome = typedRegion.biome
+      const relief = typedRegion.relief
+      if (biome && relief) {
+        const { data: terrainData, error: terrainError } = await supabase
+          .from('terrain')
+          .select('id')
+          .eq('biome', biome)
+          .eq('relief', relief)
+          .maybeSingle()
+
+        if (terrainError) {
+          console.error('Erro ao buscar terreno:', terrainError)
+        } else if (terrainData) {
+          const { data: rulesData, error: rulesError } = await supabase
+            .from('terrain_building_rules')
+            .select('building_id, building:building_catalog (type, produces)')
+            .eq('terrain_id', terrainData.id)
+            .eq('allowed', true)
+            .returns<TerrainRuleData[]>()
+
+          if (rulesError) {
+            console.error('Erro ao buscar regras do terreno:', rulesError)
+          } else if (rulesData) {
+            const resourcesMap = new Map<string, ProductionTax>()
+            rulesData.forEach(rule => {
+              const resource = rule.building?.produces
+              if (resource && !resourcesMap.has(resource)) {
+                resourcesMap.set(resource, {
+                  name: resource,
+                  bonus: Math.floor(Math.random() * 10) + 88
+                })
+              }
+            })
+            setProductionTaxes(Array.from(resourcesMap.values()))
+          }
+        }
+      }
+
+      setLoading(false)
     }
 
-    setIsBuilding(buildingType)
-
-    const { data, error } = await supabase.rpc('construct_building', {
-      p_country_id: country.id,
-      p_region_id: regionId,
-      p_building_type: buildingType,
-      p_quantity: quantity,
-    })
-
-    const result = data as RpcResult
-    if (error || !result?.success) {
-      alert(`❌ Erro: ${error?.message || result?.error || 'Falha na construção.'}`)
-    } else {
-      setBuildQty(current => ({ ...current, [buildingType]: undefined }))
-      await loadData()
-    }
-
-    setIsBuilding(null)
-  }
-
-  const groupedCatalog = useMemo(
-    () =>
-      catalog.reduce((acc: Record<string, any[]>, item: any) => {
-        if (!acc[item.category]) acc[item.category] = []
-        acc[item.category].push(item)
-        return acc
-      }, {}),
-    [catalog],
-  )
+    fetchRegionData()
+  }, [regionId])
 
   if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
-    )
+    return <div className="min-h-screen flex items-center justify-center"><div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" /></div>
   }
 
-  const categories = Object.keys(groupedCatalog)
-  const currentCategoryItems = selectedCategory
-    ? groupedCatalog[selectedCategory] || []
-    : []
-  const population = toNumber(region?.population)
-  const populationGrowth = toNumber(region?.population_growth)
-  const pollution = toNumber(region?.pollution)
-  const diseases = toNumber(region?.diseases)
-  const terrain = region?.terrain || 'Desconhecido'
-  const totalBuildings = buildings.reduce(
-    (total, building) => total + toNumber(building.quantity || 1),
-    0,
-  )
-  const inflation = Math.max(0, toNumber(economy?.inflation))
-  const progressive = totalBuildings * PROGRESSIVE_RATE_PER_BUILDING
+  if (!region) {
+    return <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-white">
+      <h1 className="text-4xl font-bold">404</h1>
+      <p>Região não encontrada.</p>
+      <button onClick={() => router.back()} className="btn-primary">Voltar</button>
+    </div>
+  }
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col pb-24 pt-68">
-      <div className="relative h-64 w-full group md:h-80">
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{
-            backgroundImage: `url(${region.image_url || DEFAULT_BG})`,
-          }}
-        />
-        <div className="absolute inset-0 bg-black/40" />
-
-        <Link
-          href="/game/regioes"
-          className="absolute left-4 top-4 z-10 flex items-center gap-2 rounded-full bg-black/60 p-2.5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md transition-all hover:bg-black/90"
-        >
-          <ArrowLeft size={16} /> Voltar
-        </Link>
-
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-          className="absolute right-4 top-4 z-10 flex items-center gap-2 rounded-lg bg-black/60 px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-md transition-all hover:bg-black/90 disabled:opacity-50"
-        >
-          {uploading ? (
-            <Loader2 size={16} className="animate-spin" />
-          ) : (
-            <Upload size={16} />
-          )}
-          {uploading ? 'Enviando...' : 'Alterar Foto'}
+    <div className="flex flex-col w-full pb-24 pt-68 max-w-5xl mx-auto px-4 gap-4">
+      
+      {/* BANNER DA REGIÃO */}
+      <div className="relative w-full h-56 md:h-72 rounded-xl overflow-hidden shadow-2xl border border-surface-border">
+        {region.image_url ? (
+          <img src={region.image_url} alt={region.name} className="w-full h-full object-cover opacity-80" />
+        ) : (
+          <div className="w-full h-full bg-surface-card flex items-center justify-center"><MapPin size={64} className="text-white/10" /></div>
+        )}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-[#0a0f18]/40 to-transparent" />
+        
+        <button onClick={() => router.back()} className="absolute top-4 left-4 bg-black/60 hover:bg-black/90 p-2 rounded-full border border-white/20 text-white backdrop-blur-md transition-all z-20">
+          <ArrowLeft size={20} />
         </button>
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleImageUpload}
-          accept="image/*"
-          className="hidden"
-        />
 
-        <div className="absolute bottom-0 w-full bg-gradient-to-t from-[#0a0f18] to-transparent p-6">
-          <h1 className="text-4xl font-black text-white drop-shadow-lg md:text-5xl">
-            {region.name}
-          </h1>
-        </div>
-      </div>
-
-      <div className="mb-8 border-x border-b border-surface-border bg-surface-card shadow-2xl">
-        <div className="border-b border-primary/30 bg-primary/20 p-2 text-center">
-          <h2 className="text-sm font-bold uppercase tracking-widest text-primary-light">
-            Estatísticas da Cidade
-          </h2>
-        </div>
-        <div className="grid grid-cols-2 divide-x divide-y divide-surface-border text-sm font-mono md:grid-cols-3">
-          <div className="flex items-center justify-between p-3">
-            <span className="text-white/50">Infraestrutura</span>
-            <span className="font-bold text-white">{formatNumber(totalBuildings)}</span>
+        {/* Conteúdo do Banner (Brasão e Nome) */}
+        <div className="absolute bottom-0 inset-x-0 p-6 flex items-end gap-4 z-10">
+          <div className="w-20 h-20 md:w-24 md:h-24 rounded-full border-4 border-[#0a0f18] bg-surface-card overflow-hidden shadow-2xl shrink-0 flex items-center justify-center p-1.5">
+            {region.coat_of_arms_source_url ? (
+              <img src={region.coat_of_arms_source_url} alt="Brasão" className="w-full h-full object-contain drop-shadow-md" />
+            ) : (
+              <Shield size={40} className="text-white/20" />
+            )}
           </div>
-          <div className="flex items-center justify-between p-3">
-            <span className="text-white/50">População</span>
-            <span className="text-white">{formatNumber(population)}</span>
-          </div>
-          <div className="flex items-center justify-between p-3">
-            <span className="text-white/50">Cresc. Populacional</span>
-            <span className={populationGrowth >= 0 ? 'text-green-400' : 'text-red-400'}>
-              {populationGrowth > 0 ? '+' : ''}{populationGrowth.toFixed(1)}%
-            </span>
-          </div>
-          <div className="flex items-center justify-between p-3">
-            <span className="text-white/50">Poluição</span>
-            <span className="text-white">{pollution.toFixed(1)} Pts</span>
-          </div>
-          <div className="flex items-center justify-between p-3">
-            <span className="text-white/50">Doenças</span>
-            <span className={diseases > 0 ? 'text-red-400' : 'text-green-400'}>
-              {diseases.toFixed(1)} Pts
-            </span>
-          </div>
-          <div className="flex items-center justify-between p-3 capitalize">
-            <span className="text-white/50">Terreno</span>
-            <span className="text-white">{terrain}</span>
+          
+          <div className="flex flex-col mb-1">
+            <h1 className="text-3xl md:text-5xl font-black text-white uppercase tracking-wider leading-none drop-shadow-xl truncate">
+              {region.name}
+            </h1>
           </div>
         </div>
       </div>
 
-      <div className="mb-6 flex flex-col gap-2 px-4 text-xs text-white/60 md:flex-row md:items-center md:justify-between">
-        <span>
-          Inflação atual:{' '}
-          <strong className="text-amber-300">{round(inflation)}%</strong>
-        </span>
-        <span>
-          Progressivo regional:{' '}
-          <strong className="text-purple-300">{round(progressive)}%</strong>{' '}
-          ({totalBuildings} edifícios existentes × {PROGRESSIVE_RATE_PER_BUILDING}%)
-        </span>
-        <span className="text-white/40">
-          Valores: antigo riscado → valor reajustado
-        </span>
+      {/* MINI CARDS DE TERRENO (APENAS SE EXISTIREM) */}
+      <div className="flex justify-end gap-1.5 flex-wrap mt-2">
+        {region.biome && (
+          <div className={`border rounded-md px-3 py-1.5 flex flex-col items-center justify-center min-w-[70px] shadow-sm ${getBiomeColor(region.biome)}`}>
+            <TreePine size={14} className="mb-0.5" />
+            <span className="text-[10px] font-black uppercase">{region.biome}</span>
+          </div>
+        )}
+        
+        {region.relief && (
+          <div className={`border rounded-md px-3 py-1.5 flex flex-col items-center justify-center min-w-[70px] shadow-sm ${getReliefColor(region.relief)}`}>
+            <Mountain size={14} className="mb-0.5" />
+            <span className="text-[10px] font-black uppercase">{region.relief}</span>
+          </div>
+        )}
+
+        {region.is_coast && (
+          <div className="border rounded-md px-3 py-1.5 flex flex-col items-center justify-center min-w-[70px] shadow-sm text-cyan-400 bg-cyan-500/10 border-cyan-500/30">
+            <Droplets size={14} className="mb-0.5" />
+            <span className="text-[10px] font-black uppercase">Anfíbio</span>
+          </div>
+        )}
       </div>
 
-      <div className="flex flex-col gap-8 px-4 lg:flex-row">
-        <div className="flex w-full shrink-0 flex-col gap-1 lg:w-64">
-          <h3 className="mb-2 border-b border-white/10 pb-2 text-xs font-bold uppercase tracking-widest text-white/40">
-            Melhorias ({formatNumber(totalBuildings)})
-          </h3>
-          {categories.map(category => (
-            <button
-              key={category}
-              onClick={() => setSelectedCategory(category)}
-              className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-sm font-bold transition-colors ${
-                selectedCategory === category
-                  ? 'border-primary/30 bg-primary/20 text-primary-light'
-                  : 'border-transparent text-white/60 hover:bg-white/5'
-              }`}
+      {/* ATIVIDADE DA REGIÃO */}
+      <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-lg">
+        <div className="bg-[#1e3a8a]/20 border-b border-surface-border px-4 py-2 flex items-center gap-2">
+          <Activity size={16} className="text-primary" />
+          <h2 className="text-white font-bold text-xs uppercase tracking-widest">Atividade da Região</h2>
+        </div>
+        
+        <div className="flex flex-col p-2">
+          {region.countries?.slug ? (
+            <Link
+              href={`/game/pais/${encodeURIComponent(region.countries.slug)}`}
+              className="flex items-center justify-between p-3 border-b border-white/5 hover:bg-white/5 transition-colors"
             >
-              {category}
-              <span className="rounded bg-black/40 px-2 py-0.5 text-[10px] text-white/50">
-                {groupedCatalog[category].reduce(
-                  (total, item) =>
-                    total +
-                    buildings
-                      .filter(building => building.building_type === item.type)
-                      .reduce((sum, building) => sum + toNumber(building.quantity || 1), 0),
-                  0,
-                )}
-              </span>
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-1 flex-col gap-6">
-          {currentCategoryItems.map((item: any) => {
-            const owned = buildings
-              .filter(building => building.building_type === item.type)
-              .reduce((total, building) => total + toNumber(building.quantity || 1), 0)
-            const isCurrentBuilding = isBuilding === item.type
-            const imgSrc = BUILDING_IMAGES?.[item.type] || FALLBACK_IMG
-            const quantity = Math.max(1, Math.floor(toNumber(buildQty[item.type]) || 1))
-
-            return (
-              <div
-                key={item.type}
-                className="flex flex-col gap-6 rounded-xl border border-surface-border bg-surface-card p-4 shadow-lg md:flex-row"
-              >
-                <div className="flex w-full shrink-0 flex-col gap-2 md:w-48">
-                  <h4 className="text-sm font-bold text-white">{item.name}</h4>
-                  <div className="relative h-32 w-full overflow-hidden rounded-lg border border-white/10 bg-black/50">
-                    <img src={imgSrc} alt={item.name} className="h-full w-full object-cover" />
-                    <div className="absolute right-2 top-2 rounded border border-white/10 bg-black/70 px-2 py-1 text-xs font-bold text-white">
-                      {owned}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex w-full shrink-0 flex-col justify-center gap-2 md:w-40">
-                  <button
-                    onClick={() => handleBuild(item.type)}
-                    disabled={isCurrentBuilding}
-                    className="flex w-full items-center justify-center gap-1 rounded bg-blue-600 py-2 text-xs font-bold uppercase text-white shadow transition-colors hover:bg-blue-500 disabled:opacity-50"
-                  >
-                    {isCurrentBuilding ? <Loader2 size={16} className="animate-spin" /> : 'Construir +'}
-                  </button>
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="Qtd"
-                    value={buildQty[item.type] ?? ''}
-                    onChange={event => {
-                      const value = event.target.value
-                      setBuildQty(current => ({
-                        ...current,
-                        [item.type]: value === '' ? undefined : Number(value),
-                      }))
-                    }}
-                    className="w-full rounded border border-white/10 bg-black/50 py-1.5 text-center font-mono text-sm text-white placeholder:text-white/20 focus:border-primary focus:outline-none"
-                  />
-                  <button
-                    onClick={() => alert('Função de demolir será implementada!')}
-                    disabled={owned === 0}
-                    className="w-full rounded bg-red-600 py-2 text-xs font-bold uppercase text-white shadow transition-colors hover:bg-red-500 disabled:opacity-30"
-                  >
-                    Demolir -
-                  </button>
-                </div>
-
-                <div className="flex-1 border-t border-white/10 pt-4 font-mono text-sm leading-relaxed text-white/70 md:border-l md:border-t-0 md:pl-6 md:pt-0">
-                  <p className="mb-3 text-white/90">
-                    {item.description || 'Melhore sua infraestrutura construindo este edifício.'}
-                  </p>
-
-                  <div className="mb-3 grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
-                    <PricePair
-                      label={`Custo (${quantity}x)`}
-                      baseValue={item.cost_money}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      money
-                      className="text-green-400"
-                    />
-                    <PricePair
-                      label="Madeira"
-                      baseValue={item.cost_wood}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      className="text-orange-400"
-                    />
-                    <PricePair
-                      label="Aço"
-                      baseValue={item.cost_steel}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      className="text-cyan-400"
-                    />
-                    <PricePair
-                      label="Energia"
-                      baseValue={item.energy_cost}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      className="text-red-400"
-                    />
-                    <PricePair
-                      label="Carvão"
-                      baseValue={item.cost_coal}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      className="text-slate-300"
-                    />
-                    <PricePair
-                      label="Ferro"
-                      baseValue={item.cost_iron}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      className="text-slate-200"
-                    />
-                    <PricePair
-                      label="Petróleo"
-                      baseValue={item.cost_oil}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      className="text-yellow-300"
-                    />
-                    <PricePair
-                      label="Ouro"
-                      baseValue={item.cost_gold}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      className="text-yellow-400"
-                    />
-                    <PricePair
-                      label="Urânio"
-                      baseValue={item.cost_uranium}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      className="text-lime-400"
-                    />
-                  </div>
-
-                  <div className="mb-3 rounded-lg border border-amber-400/20 bg-amber-400/5 p-2 text-xs">
-                    <PricePair
-                      label="Manutenção"
-                      baseValue={item.maint_money}
-                      quantity={quantity}
-                      progressiveRate={progressive}
-                      inflationRate={inflation}
-                      money
-                      showZero
-                      className="text-amber-300"
-                    />
-                    <p className="mt-1 text-[10px] text-white/40">
-                      Aplicada somente enquanto o edifício estiver ativo. O RPC deve confirmar a mesma regra no banco.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
-                    {toNumber(item.profit_money) > 0 && (
-                      <span>
-                        Lucro:{' '}
-                        <strong className="text-green-400">
-                          +{formatMoney(round(item.profit_money))}
-                        </strong>
-                      </span>
-                    )}
-                    {item.produces && (
-                      <span>
-                        Produz:{' '}
-                        <strong className="text-yellow-400">
-                          +{formatNumber(round(item.produces_qty))} {item.produces}
-                        </strong>
-                      </span>
-                    )}
-                  </div>
+              <div className="flex items-center gap-3">
+                <Landmark className="text-blue-400" size={20} />
+                <div className="flex flex-col">
+                  <span className="text-white font-bold uppercase tracking-wider">{region.countries.name}</span>
+                  <span className="text-primary text-[10px] font-mono">{region.countries.regime || 'Não definido'}</span>
                 </div>
               </div>
-            )
-          })}
+              <ArrowLeft size={16} className="text-white/30 rotate-180" />
+            </Link>
+          ) : (
+            <div className="flex items-center justify-between p-3 border-b border-white/5">
+              <div className="flex items-center gap-3">
+                <Landmark className="text-blue-400" size={20} />
+                <div className="flex flex-col">
+                  <span className="text-white font-bold uppercase tracking-wider">{region.countries?.name || 'Independente'}</span>
+                  <span className="text-primary text-[10px] font-mono">{region.countries?.regime || 'Não definido'}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between p-3 border-b border-white/5 hover:bg-white/5 transition-colors cursor-pointer">
+            <div className="flex items-center gap-3">
+              <Users className="text-green-400" size={20} />
+              <div className="flex flex-col">
+                <span className="text-white font-bold uppercase tracking-wider">Habitantes</span>
+                <span className="text-white/40 text-[10px] font-mono">População total na região</span>
+              </div>
+            </div>
+            <span className="text-green-400 font-black font-mono text-lg">{formatPopulation(region.population || 0)}</span>
+          </div>
+
+          <div className="flex items-center justify-between p-3 border-b border-white/5 hover:bg-white/5 transition-colors cursor-pointer">
+            <div className="flex items-center gap-3">
+              <Building2 className="text-emerald-400" size={20} />
+              <div className="flex flex-col">
+                <span className="text-white font-bold uppercase tracking-wider">Edifícios</span>
+                <span className="text-white/40 text-[10px] font-mono">Instalações de produção</span>
+              </div>
+            </div>
+            <span className="text-emerald-400 font-black font-mono text-lg">{factoriesCount}</span>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 p-3">
+            <div className="bg-black/30 rounded border border-white/5 p-2 flex flex-col items-center">
+              <ShieldAlert size={14} className="text-red-400 mb-1" />
+              <span className="text-[9px] font-bold text-white/50 uppercase">Doenças</span>
+              <span className="text-xs font-black text-white">{formatNumber(region.diseases || 0)}</span>
+            </div>
+            <div className="bg-black/30 rounded border border-white/5 p-2 flex flex-col items-center">
+              <Zap size={14} className="text-orange-400 mb-1" />
+              <span className="text-[9px] font-bold text-white/50 uppercase">Poluição</span>
+              <span className="text-xs font-black text-white">{formatNumber(region.pollution || 0)}</span>
+            </div>
+            <div className="bg-black/30 rounded border border-white/5 p-2 flex flex-col items-center">
+              <TrendingUp size={14} className="text-green-400 mb-1" />
+              <span className="text-[9px] font-bold text-white/50 uppercase">Cresc. Pop.</span>
+              <span className="text-xs font-black text-white">+{Number(region.population_growth || 0).toFixed(1)}%</span>
+            </div>
+            <div className="bg-black/30 rounded border border-white/5 p-2 flex flex-col items-center">
+              <TrendingUp size={14} className="text-blue-400 mb-1" />
+              <span className="text-[9px] font-bold text-white/50 uppercase">HDI</span>
+              <span className="text-xs font-black text-white">{Number(region.idh || 0).toFixed(3)}</span>
+            </div>
+          </div>
         </div>
       </div>
+
+      {/* FRONTEIRAS */}
+      <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-lg">
+        <div className="bg-[#1e3a8a]/20 border-b border-surface-border px-4 py-2 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <MapPin size={16} className="text-primary" />
+            <h2 className="text-white font-bold text-xs uppercase tracking-widest">Fronteiras ({borders.length})</h2>
+          </div>
+        </div>
+        <div className="flex flex-col p-2">
+          {borders.length === 0 ? (
+            <p className="text-white/40 text-xs text-center py-4 font-mono uppercase">Nenhuma fronteira registrada</p>
+          ) : (
+            borders.map(border => (
+              <div key={border.id} className="flex items-center justify-between p-3 border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-full bg-black/50 border border-white/10 flex items-center justify-center">
+                    {border.neighboring_region?.coat_of_arms_source_url ? (
+                      <img
+                        src={border.neighboring_region.coat_of_arms_source_url}
+                        alt={`Brasão de ${border.neighboring_region.name}`}
+                        className="w-full h-full object-contain p-1"
+                      />
+                    ) : (
+                      <MapPin size={14} className="text-white/40" />
+                    )}
+                  </div>
+                  <span className="text-white font-bold text-sm">{border.neighboring_region?.name || 'Desconhecido'}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-mono text-primary/80 uppercase bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
+                    {border.neighboring_region?.biome || 'N/A'}
+                  </span>
+                  <span className="text-[10px] font-mono text-orange-400 uppercase bg-orange-500/10 px-2 py-0.5 rounded border border-orange-500/20">
+                    {border.neighboring_region?.relief || 'N/A'}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* MODIFICADORES DE COMBATE */}
+      <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-lg">
+        <div className="bg-[#1e3a8a]/20 border-b border-surface-border px-4 py-2 flex items-center gap-2">
+          <Swords size={16} className="text-primary" />
+          <h2 className="text-white font-bold text-xs uppercase tracking-widest">Modificadores de Combate</h2>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 p-4">
+          <CombatModifier icon={<Users size={18} />} label="Infantaria" value="-15%" isNegative />
+          <CombatModifier icon={<Shield size={18} />} label="Tanques" value="+20%" />
+          <CombatModifier icon={<Crosshair size={18} />} label="Artilharia" value="+5%" />
+          <CombatModifier icon={<Plane size={18} />} label="Aeronaves" value="+20%" />
+          <CombatModifier icon={<Plane size={18} className="rotate-45" />} label="Helicópteros" value="+10%" />
+          <CombatModifier icon={<Target size={18} />} label="Drones" value="+15%" />
+          <CombatModifier icon={<Rocket size={18} />} label="Mísseis" value="+5%" />
+          <CombatModifier icon={<Anchor size={18} />} label="Navios" value="-10%" isNegative />
+          <CombatModifier icon={<Anchor size={18} className="rotate-180" />} label="Submarinos" value="+5%" />
+          <CombatModifier icon={<Zap size={18} />} label="Ogivas" value="+50%" />
+        </div>
+      </div>
+
+      {/* TAXAS DE PRODUÇÃO (SEM TRABALHAM AQUI E RESTA) */}
+      <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-lg mb-10">
+        <div className="bg-[#1e3a8a]/20 border-b border-surface-border px-4 py-2 flex items-center gap-2">
+          <Activity size={16} className="text-primary" />
+          <h2 className="text-white font-bold text-xs uppercase tracking-widest">Taxas de Produção</h2>
+        </div>
+        <div className="p-4 flex flex-col gap-2">
+          <div className="grid grid-cols-2 text-[9px] font-bold text-white/40 uppercase tracking-wider px-2 pb-2 border-b border-white/5">
+            <span className="col-span-1">Recurso</span>
+            <span className="text-right">Bônus</span>
+          </div>
+
+          {productionTaxes.length === 0 ? (
+            <p className="text-white/40 text-xs text-center py-4 font-mono uppercase">Nenhum recurso permitido neste terreno</p>
+          ) : (
+            productionTaxes.map((tax, idx) => (
+              <div key={idx} className="grid grid-cols-2 items-center text-xs font-mono px-2 py-1.5 hover:bg-white/5 rounded transition-colors">
+                <div className="flex items-center gap-2">
+                  <span className="w-2 h-2 rounded-full bg-blue-400" />
+                  <span className="text-white capitalize">{tax.name}</span>
+                </div>
+                <span className="text-right text-green-400 font-bold">+{tax.bonus}%</span>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+      
+    </div>
+  )
+}
+
+function CombatModifier({ icon, label, value, isNegative = false }: { icon: ReactNode, label: string, value: string, isNegative?: boolean }) {
+  return (
+    <div className="bg-black/30 rounded border border-white/5 p-3 flex flex-col items-center">
+      <span className="text-white/40 mb-2">{icon}</span>
+      <span className="text-[10px] font-bold text-white/50 uppercase mb-1 text-center truncate w-full">{label}</span>
+      <span className={`text-sm font-black ${isNegative ? 'text-red-400' : 'text-green-400'}`}>{value}</span>
     </div>
   )
 }

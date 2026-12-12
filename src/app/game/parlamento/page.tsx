@@ -1,11 +1,17 @@
 'use client'
 
-import { useEffect, useState, useRef } from 'react'
-import { useAuthStore } from '@/store/authStore'
+import { useState, useEffect, useRef } from 'react'
+import Link from 'next/link'
 import { useCountry } from '@/hooks/useCountry'
+import { useAuthStore } from '@/store/authStore'
 import { supabase } from '@/lib/supabase/client'
+import { formatMoney, formatNumber } from '@/utils/format'
 import { useParliament, LawCatalog } from '@/hooks/useParliament'
-import { Landmark, Users, Scale, ShieldAlert, FileText, Pencil, X, Check, Loader2, Clock, ArrowLeft, Info, History } from 'lucide-react'
+
+import {
+  Landmark, Users, Scale, ShieldAlert, FileText, Pencil, X, Check, 
+  Loader2, Clock, ArrowLeft, Info, History, Vote
+} from 'lucide-react'
 
 export default function ParliamentPage() {
   const { country } = useAuthStore()
@@ -25,11 +31,16 @@ export default function ParliamentPage() {
 
   const [showLawModal, setShowLawModal] = useState(false)
   const [showHistoryModal, setShowHistoryModal] = useState(false)
+  const [showLawsHistoryModal, setShowLawsHistoryModal] = useState(false)
+  
   const [selectedLaw, setSelectedLaw] = useState<LawCatalog | null>(null)
   const [proposingLawId, setProposingLawId] = useState<number | null>(null)
 
   const [elections, setElections] = useState<any[]>([])
   const [loadingHistory, setLoadingHistory] = useState(false)
+
+  const [lawsHistory, setLawsHistory] = useState<any[]>([])
+  const [loadingLawsHistory, setLoadingLawsHistory] = useState(false)
   
   const [lawTarget, setLawTarget] = useState<any>({})
   const [myRegions, setMyRegions] = useState<any[]>([])
@@ -38,16 +49,22 @@ export default function ParliamentPage() {
   const [activeWars, setActiveWars] = useState<any[]>([])
   const [hasSanctions, setHasSanctions] = useState(false)
 
+  const [buildingCatalog, setBuildingCatalog] = useState<any[]>([])
+  const [regionBuildings, setRegionBuildings] = useState<any[]>([])
+  const [buildingPreview, setBuildingPreview] = useState<any>(null)
+  const [loadingPreview, setLoadingPreview] = useState(false)
+
   const [timeLeft, setTimeLeft] = useState('')
   const electionTriggeredRef = useRef(false)
 
-  const currentSystem = countryData?.systems || countryData?.state_structure || 'Desconhecido'
+  const currentSystem = countryData?.regime || countryData?.state_structure || 'Desconhecido'
   const isDemocracy = currentSystem.toLowerCase().includes('democr')
+  const isAuthoritarian = currentSystem.toLowerCase().includes('autorit')
 
   useEffect(() => {
     async function fetchCountryData() {
       if (!country?.id) return
-      const { data } = await supabase.from('countries').select('systems, state_structure').eq('id', country.id).single()
+      const { data } = await supabase.from('countries').select('regime, state_structure').eq('id', country.id).single()
       setCountryData(data)
       setFetchingCountry(false)
     }
@@ -58,20 +75,70 @@ export default function ParliamentPage() {
     async function fetchAuxData() {
       if (!country?.id || !showLawModal) return
       
-      const [regionsRes, countriesRes, warsRes, diploRes] = await Promise.all([
+      const [regionsRes, countriesRes, warsRes, diploRes, catRes] = await Promise.all([
         supabase.from('regions').select('id, name').eq('country_id', country.id),
         supabase.from('countries').select('id, name').neq('id', country.id),
         supabase.from('wars').select('id, status, attacker:countries!wars_attacker_id_fkey(name), defender:countries!wars_defender_id_fkey(name)').eq('status', 'active'),
-        supabase.from('diplomacy').select('id').or(`country_a_id.eq.${country.id},country_b_id.eq.${country.id}`).eq('sanctions_active', true)
+        supabase.from('diplomacy').select('id').or(`country_a_id.eq.${country.id},country_b_id.eq.${country.id}`).eq('sanctions_active', true),
+        supabase.from('building_catalog').select('*')
       ])
       
       setMyRegions(regionsRes.data || [])
       setAllCountries(countriesRes.data || [])
       setActiveWars(warsRes.data || [])
       setHasSanctions((diploRes.data?.length || 0) > 0)
+      setBuildingCatalog(catRes.data || [])
     }
     fetchAuxData()
   }, [showLawModal, country?.id])
+
+  useEffect(() => {
+    async function fetchRegionBuildings() {
+      if (!lawTarget.regionId) {
+        setRegionBuildings([])
+        return
+      }
+      const { data } = await supabase
+        .from('buildings')
+        .select('building_type, quantity')
+        .eq('region_id', lawTarget.regionId)
+      setRegionBuildings(data || [])
+    }
+    fetchRegionBuildings()
+  }, [lawTarget.regionId])
+
+  // ✅ BUSCA O PREVIEW (AGORA O BANCO RETORNA TUDO, NÃO PRECISA DO BASE)
+  useEffect(() => {
+    async function fetchPreview() {
+      if (!country?.id || !lawTarget.regionId || !lawTarget.buildingType) {
+        setBuildingPreview(null);
+        return;
+      }
+      
+      setLoadingPreview(true);
+      const qty = Number(lawTarget.quantity) || 1;
+      
+      const { data, error } = await supabase.rpc('get_building_cost_preview', {
+        p_country_id: country.id,
+        p_region_id: lawTarget.regionId,
+        p_building_type: lawTarget.buildingType,
+        p_quantity: qty
+      });
+
+      const result = data as unknown as { success: boolean; [key: string]: any };
+
+      if (!error && result?.success) {
+        setBuildingPreview(result);
+      } else {
+        setBuildingPreview(null);
+      }
+      setLoadingPreview(false);
+    }
+    
+    if (showLawModal && selectedLaw?.id === 18) {
+      fetchPreview();
+    }
+  }, [lawTarget.regionId, lawTarget.buildingType, lawTarget.quantity, country?.id, showLawModal, selectedLaw]);
 
   useEffect(() => {
     async function fetchEnemyRegions() {
@@ -92,6 +159,30 @@ export default function ParliamentPage() {
     }
   }, [parliament])
 
+  // Buscar Histórico de Leis
+  useEffect(() => {
+    async function fetchLawsHistory() {
+      if (!country?.id || !showLawsHistoryModal) return
+      setLoadingLawsHistory(true)
+      
+      const { data: lawsData, error } = await supabase
+        .from('laws')
+        .select(`
+          id, status, forced_approval, votes_for, votes_against, created_at,
+          law_catalog:law_catalog_id(name)
+        `)
+        .eq('country_id', country.id)
+        .order('created_at', { ascending: false })
+        .limit(30)
+
+      if (error) console.error('Erro ao carregar histórico:', error)
+      setLawsHistory(lawsData || [])
+      setLoadingLawsHistory(false)
+    }
+    fetchLawsHistory()
+  }, [showLawsHistoryModal, country?.id])
+
+  // Buscar Histórico de Eleições
   useEffect(() => {
     async function fetchHistory() {
       if (!country?.id || !showHistoryModal) return
@@ -157,7 +248,7 @@ export default function ParliamentPage() {
     if (!selectedLaw) return
     setProposingLawId(selectedLaw.id)
 
-    if (!isDemocracy) {
+    if (isAuthoritarian) {
       const res = await forceLawApproval(selectedLaw.id, lawTarget, true)
       if (res.success) {
         setShowLawModal(false); setSelectedLaw(null); setLawTarget({}); alert(`✅ ${res.message}`)
@@ -207,7 +298,6 @@ export default function ParliamentPage() {
     )
   }
 
-  // ✅ CORREÇÃO DOS ASSENTOS: Força ser um número e preenche os verdes primeiro
   const totalSeats = Number(parliament.total_seats) || 100
   const coalitionSeats = Number(parliament.coalition_seats) || 0
   const oppositionSeats = Number(parliament.opposition_seats) || 0
@@ -215,21 +305,13 @@ export default function ParliamentPage() {
   const leftSeatsCount = Math.ceil(totalSeats / 2)
   const rightSeatsCount = Math.floor(totalSeats / 2)
 
-  // Cria os assentos garantindo que a contagem bata perfeitamente
   let seatsRemaining = coalitionSeats
   const leftSeats = Array.from({ length: leftSeatsCount }, () => {
-    if (seatsRemaining > 0) {
-      seatsRemaining--
-      return 'coalition'
-    }
+    if (seatsRemaining > 0) { seatsRemaining--; return 'coalition' }
     return 'opposition'
   })
-
   const rightSeats = Array.from({ length: rightSeatsCount }, () => {
-    if (seatsRemaining > 0) {
-      seatsRemaining--
-      return 'coalition'
-    }
+    if (seatsRemaining > 0) { seatsRemaining--; return 'coalition' }
     return 'opposition'
   })
 
@@ -261,38 +343,32 @@ export default function ParliamentPage() {
         </div>
       </div>
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-white flex items-center gap-2">
+      {/* ✅ TÍTULO PADRONIZADO E BOTÃO NO TOPO */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
+        <div className="flex items-center gap-2">
+          <div className="w-1 h-6 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
+          <h1 className="text-2xl font-black text-white uppercase tracking-wider flex items-center gap-2">
             <Landmark className="text-primary" /> Parlamento Nacional
           </h1>
-          <p className="text-white/50 text-sm mt-1">Gerencie as leis e o equilíbrio de poder do seu país.</p>
         </div>
         
-        <div className={`border rounded-lg px-4 py-2 flex items-center gap-3 shadow-inner ${isDemocracy ? 'bg-black/30 border-surface-border' : 'bg-red-500/10 border-red-500/30'}`}>
-          {isDemocracy ? <Clock size={16} className="text-primary" /> : <ShieldAlert size={16} className="text-red-400" />}
-          <div>
-            <p className="text-[9px] font-bold text-white/40 uppercase tracking-widest">
-              {isDemocracy ? 'Próxima Eleição' : 'Status do Regime'}
-            </p>
-            <p className={`font-mono font-bold text-sm ${isDemocracy ? 'text-white' : 'text-red-400'}`}>
-              {timeLeft || 'Calculando...'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Sistema de Governo */}
-      <div className={`border p-4 rounded-xl flex items-center justify-between ${
-        isDemocracy ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' : 'bg-red-500/10 border-red-500/30 text-red-400'
-      }`}>
         <div className="flex items-center gap-3">
-          {isDemocracy ? <Scale size={24} /> : <ShieldAlert size={24} />}
-          <div>
-            <p className="font-bold text-sm uppercase tracking-widest">Sistema: {currentSystem}</p>
-            <p className="text-xs opacity-80 mt-0.5">Estrutura: {countryData?.state_structure}</p>
-          </div>
+          {isDemocracy && (
+            <div className="border border-surface-border bg-black/30 rounded-lg px-4 py-2 flex items-center gap-3 shadow-inner">
+              <Clock size={16} className="text-primary" />
+              <div>
+                <p className="text-[9px] font-bold text-white/40 uppercase tracking-widest">Próxima Eleição</p>
+                <p className="font-mono font-bold text-sm text-white">{timeLeft || 'Calculando...'}</p>
+              </div>
+            </div>
+          )}
+          
+          <button 
+            onClick={() => { setShowLawModal(true); setSelectedLaw(null); setLawTarget({}); }}
+            className="bg-primary hover:bg-primary-light text-white font-bold px-4 py-2.5 rounded-lg transition-colors flex items-center gap-2 shadow-lg shrink-0 text-sm"
+          >
+            <FileText size={18} /> Propor Nova Lei
+          </button>
         </div>
       </div>
 
@@ -350,49 +426,20 @@ export default function ParliamentPage() {
           </div>
         </div>
         
+        {/* ✅ TIRADO O "TIPO: TRUST" */}
         <div className="mt-4 flex justify-between items-center text-[10px] text-white/40 font-mono">
-          <button onClick={() => setShowHistoryModal(true)} className="hover:text-primary transition-colors flex items-center gap-1.5">
-            <History size={12} /> Ver Histórico de Eleições
-          </button>
-          <span>Tipo: {parliament?.election_type || 'Normal'}</span>
+          <div className="flex items-center gap-4">
+            <button onClick={() => setShowHistoryModal(true)} className="hover:text-primary transition-colors flex items-center gap-1.5">
+              <Vote size={12} /> Histórico de Eleições
+            </button>
+            <button onClick={() => setShowLawsHistoryModal(true)} className="hover:text-primary transition-colors flex items-center gap-1.5">
+              <FileText size={12} /> Histórico de Votação
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Projetos de Lei */}
-      <div className="bg-surface-card border border-surface-border rounded-xl p-6 shadow-lg">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xs font-bold text-white/50 uppercase tracking-widest flex items-center gap-2">
-            <FileText size={16} /> Ações Legislativas
-          </h2>
-          <button 
-            onClick={() => { setShowLawModal(true); setSelectedLaw(null); setLawTarget({}); }}
-            className="text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded transition-colors"
-          >
-            + Propor Lei
-          </button>
-        </div>
-        
-        <div className="text-center py-8 border border-white/5 bg-black/20 rounded-lg flex flex-col items-center justify-center">
-          {!isDemocracy ? (
-            <>
-              <p className="text-red-400 text-sm font-bold mb-1">Regime Autoritário</p>
-              <p className="text-white/40 text-xs">Leis são aplicadas imediatamente sem votação.</p>
-            </>
-          ) : hasCoalitionMajority() ? (
-            <>
-              <p className="text-green-400 text-sm font-bold mb-1">Sua coalizão tem maioria!</p>
-              <p className="text-white/40 text-xs">Você pode aprovar leis livremente.</p>
-            </>
-          ) : (
-            <>
-              <p className="text-red-400 text-sm font-bold mb-1">A oposição tem maioria.</p>
-              <p className="text-white/40 text-xs">Aprovar leis exigirá forçar a votação.</p>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* MODAL DE LEIS DINÂMICO */}
+      {/* MODAL DE LEIS */}
       {showLawModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl">
@@ -453,10 +500,6 @@ export default function ParliamentPage() {
                         <option value="">Selecione o novo regime...</option>
                         <option value="Democracia">Democracia</option>
                         <option value="Autoritário">Autoritário</option>
-                        <option value="Monarquia">Monarquia</option>
-                        <option value="República">República</option>
-                        <option value="Comunismo">Comunismo</option>
-                        <option value="Fascismo">Fascismo</option>
                       </select>
                     </div>
                   )}
@@ -498,7 +541,6 @@ export default function ParliamentPage() {
                           <option value="">Selecione sua região...</option>
                           {myRegions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                         </select>
-                        <p className="text-[10px] text-red-400/80 mt-1">⚠️ Se você perder a guerra, esta região será transferida para o inimigo.</p>
                       </div>
                       <div>
                         <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região do Inimigo (Alvo)</label>
@@ -506,7 +548,6 @@ export default function ParliamentPage() {
                           <option value="">Selecione a região inimiga...</option>
                           {enemyRegions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                         </select>
-                        {!lawTarget.countryId && <p className="text-[10px] text-white/40 mt-1">Escolha o país alvo primeiro.</p>}
                       </div>
                     </div>
                   )}
@@ -566,10 +607,7 @@ export default function ParliamentPage() {
                       <div>
                         <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Valor (%)</label>
                         <input 
-                          type="number" 
-                          min={0} 
-                          max={60} 
-                          placeholder="Ex: 15" 
+                          type="number" min={0} max={60} placeholder="Ex: 15" 
                           className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
                           onChange={e => {
                             let val = Number(e.target.value);
@@ -578,6 +616,289 @@ export default function ParliamentPage() {
                             setLawTarget({ ...lawTarget, taxValue: val });
                           }} 
                         />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* CONSTRUIR (18) */}
+                  {selectedLaw.id === 18 && (
+                    <div className="flex flex-col gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="sm:col-span-3">
+                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região de Construção</label>
+                          <select className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" onChange={e => setLawTarget({ ...lawTarget, regionId: e.target.value, buildingType: '' })}>
+                            <option value="">Selecione a região...</option>
+                            {myRegions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                          </select>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Edifício</label>
+                          <select disabled={!lawTarget.regionId} className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50" onChange={e => setLawTarget({ ...lawTarget, buildingType: e.target.value })}>
+                            <option value="">Selecione o edifício...</option>
+                            {buildingCatalog.map(b => (
+                              <option key={b.type} value={b.type}>{b.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Qtd.</label>
+                          <input 
+                            type="number" min={1} placeholder="1" 
+                            className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
+                            onChange={e => setLawTarget({ ...lawTarget, quantity: Number(e.target.value) })}
+                          />
+                        </div>
+                      </div>
+
+                      {loadingPreview ? (
+                        <div className="flex justify-center py-6"><Loader2 size={24} className="animate-spin text-primary" /></div>
+                      ) : buildingPreview && (
+                        <div className="bg-black/40 border border-white/10 rounded-xl p-4 flex flex-col md:flex-row gap-4 mt-2">
+                          {buildingPreview.image_url && (
+                            <div className="w-full md:w-1/3 h-32 rounded-lg overflow-hidden shrink-0 bg-black/50 border border-white/5">
+                              <img src={buildingPreview.image_url} alt={buildingPreview.name} className="w-full h-full object-cover" />
+                            </div>
+                          )}
+                          <div className="flex flex-col flex-1">
+                            <h4 className="text-white font-bold text-lg mb-1">{buildingPreview.name}</h4>
+                            <div className="text-[10px] text-primary/80 font-mono uppercase tracking-wider mb-3">
+                              {buildingPreview.category} • Já construídos: {buildingPreview.existing_qty}
+                            </div>
+                            
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs font-mono">
+                              {buildingPreview.cost_money > 0 && (
+                                <div className="flex justify-between text-white/60 col-span-2 sm:col-span-1">
+                                  <span>Dinheiro:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatMoney(buildingPreview.cost_money)}</span>
+                                        <span className="text-green-400 font-bold">{formatMoney(buildingPreview.final_money)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatMoney(buildingPreview.cost_money)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_gold > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Ouro:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_gold)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_gold)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_gold)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_food > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Comida:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_food)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_food)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_food)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_water > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Água:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_water)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_water)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_water)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_wood > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Madeira:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_wood)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_wood)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_wood)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_steel > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Aço:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_steel)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_steel)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_steel)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_iron > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Ferro:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_iron)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_iron)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_iron)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_coal > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Carvão:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_coal)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_coal)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_coal)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_oil > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Petróleo:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_oil)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_oil)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_oil)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_concrete > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Concreto:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_concrete)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_concrete)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_concrete)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {buildingPreview.cost_uranium > 0 && (
+                                <div className="flex justify-between text-white/60">
+                                  <span>Urânio:</span>
+                                  <span className="flex items-center gap-1">
+                                    {buildingPreview.multiplier > 1 ? (
+                                      <>
+                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_uranium)}</span>
+                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_uranium)}</span>
+                                      </>
+                                    ) : (
+                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_uranium)}</span>
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* ✅ INFORMAÇÕES DE PRODUÇÃO E MANUTENÇÃO */}
+                            <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-2 gap-2 text-[10px] font-mono text-white/50">
+                              {buildingPreview.produces && buildingPreview.produces_qty > 0 && (
+                                <div className="col-span-2 text-blue-400">
+                                  Produz: {buildingPreview.produces_qty}x {buildingPreview.produces}
+                                </div>
+                              )}
+                              {buildingPreview.profit_money > 0 && (
+                                <div className="text-green-400">
+                                  Lucro: {formatMoney(buildingPreview.profit_money)}/turno
+                                </div>
+                              )}
+                              {buildingPreview.maint_money > 0 && (
+                                <div className="text-red-400">
+                                  Manut.: {formatMoney(buildingPreview.maint_money)}/turno
+                                </div>
+                              )}
+                              {buildingPreview.pollution_add > 0 && (
+                                <div className="text-orange-400 col-span-2">
+                                  Poluição Adicionada: +{buildingPreview.pollution_add}
+                                </div>
+                              )}
+                              {buildingPreview.pollution_reduce > 0 && (
+                                <div className="text-emerald-400 col-span-2">
+                                  Poluição Reduzida: -{buildingPreview.pollution_reduce}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* DEMOLIR (19) */}
+                  {selectedLaw.id === 19 && (
+                    <div className="flex flex-col gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="sm:col-span-3">
+                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região de Demolição</label>
+                          <select className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" onChange={e => setLawTarget({ ...lawTarget, regionId: e.target.value, buildingType: '' })}>
+                            <option value="">Selecione a região...</option>
+                            {myRegions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+                          </select>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Edifício a Demolir</label>
+                          <select disabled={!lawTarget.regionId} className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50" onChange={e => setLawTarget({ ...lawTarget, buildingType: e.target.value })}>
+                            <option value="">Selecione o edifício...</option>
+                            {regionBuildings.map(b => (
+                              <option key={b.building_type} value={b.building_type}>{buildingCatalog.find(c => c.type === b.building_type)?.name || b.building_type} (Qtd: {b.quantity})</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Qtd.</label>
+                          <input 
+                            type="number" min={1} placeholder="1" 
+                            className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
+                            onChange={e => setLawTarget({ ...lawTarget, quantity: Number(e.target.value) })}
+                          />
+                        </div>
+                      </div>
+                      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-xs text-red-400 mt-2">
+                        <p className="font-bold mb-1 flex items-center gap-1"><Info size={14}/> Aviso</p>
+                        <p>Atenção: Ao demolir um edifício, <strong>nenhum recurso será reembolsado</strong>. A estrutura será completamente destruída.</p>
                       </div>
                     </div>
                   )}
@@ -610,13 +931,61 @@ export default function ParliamentPage() {
         </div>
       )}
 
-      {/* ✅ MODAL: HISTÓRICO DE ELEIÇÕES */}
+      {/* MODAL: HISTÓRICO DE VOTAÇÃO */}
+      {showLawsHistoryModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-md flex flex-col shadow-2xl">
+            <div className="flex justify-between items-center p-4 border-b border-surface-border">
+              <h3 className="text-white font-bold text-lg flex items-center gap-2">
+                <FileText size={20} className="text-primary" /> Histórico de Votação
+              </h3>
+              <button onClick={() => setShowLawsHistoryModal(false)} className="text-white/40 hover:text-white transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+            
+            <div className="p-4 flex flex-col gap-3 custom-scrollbar max-h-[60vh] overflow-y-auto">
+              {loadingLawsHistory ? (
+                <div className="flex justify-center py-6">
+                  <Loader2 size={20} className="animate-spin text-primary" />
+                </div>
+              ) : lawsHistory.length === 0 ? (
+                <p className="text-white/40 text-xs text-center py-6">Nenhuma lei votada ainda.</p>
+              ) : (
+                lawsHistory.map((law: any) => (
+                  <div key={law.id} className="bg-black/30 border border-surface-border rounded-lg p-3 flex flex-col gap-2">
+                    <div className="flex justify-between text-[10px] text-white/40 font-mono uppercase">
+                      <span>
+                        {new Date(law.created_at).toLocaleString('pt-BR', {
+                          day: '2-digit', month: '2-digit', year: 'numeric',
+                          hour: '2-digit', minute: '2-digit',
+                        })}
+                      </span>
+                      <span className={law.status === 'approved' ? 'text-green-400' : law.status === 'rejected' ? 'text-red-400' : 'text-yellow-400'}>
+                        {law.status === 'approved' ? 'Aprovada' : law.status === 'rejected' ? 'Rejeitada' : 'Em Votação'}
+                        {law.forced_approval && ' (Forçada)'}
+                      </span>
+                    </div>
+                    <p className="text-white text-xs font-bold">{law.law_catalog?.name || 'Lei Desconhecida'}</p>
+                    <div className="flex justify-between text-[10px] text-white/60">
+                      <span>A favor: <strong className="text-green-400">{law.votes_for}</strong></span>
+                      <span>Contra: <strong className="text-red-400">{law.votes_against}</strong></span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: HISTÓRICO DE ELEIÇÕES */}
       {showHistoryModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-md flex flex-col shadow-2xl">
             <div className="flex justify-between items-center p-4 border-b border-surface-border">
               <h3 className="text-white font-bold text-lg flex items-center gap-2">
-                <History size={20} className="text-primary" /> Histórico de Eleições
+                <Vote size={20} className="text-primary" /> Histórico de Eleições
               </h3>
               <button onClick={() => setShowHistoryModal(false)} className="text-white/40 hover:text-white transition-colors">
                 <X size={20} />
@@ -631,7 +1000,7 @@ export default function ParliamentPage() {
               ) : elections.length === 0 ? (
                 <p className="text-white/40 text-xs text-center py-6">Nenhuma eleição registrada ainda.</p>
               ) : (
-                elections.map((e, i) => (
+                elections.map((e: any, i: number) => (
                   <div
                     key={e.id}
                     className={`bg-black/30 border rounded-lg p-3 flex flex-col gap-2 ${i === 0 ? 'border-primary/40' : 'border-surface-border'}`}

@@ -3,22 +3,16 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import dynamic from 'next/dynamic'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
 import { Database } from '@/lib/database'
 import { 
   ArrowLeft, Shield, Landmark, Flag, Crown, X, 
   Package, Swords, Ban, FileText,
-  Mail, ArrowRightLeft, Activity, Coins, Map, ThumbsUp, Image as ImageIcon, Plus, Minus,
-  Music
+  Mail, ArrowRightLeft, Activity, Coins, ThumbsUp, Image as ImageIcon, 
+  ChevronDown, ChevronUp, Music
 } from 'lucide-react'
 import { formatMoney, formatNumber } from '@/utils/format'
-
-const DynamicMap = dynamic(() => import('@/components/DynamicMap'), { 
-  ssr: false, 
-  loading: () => <div className="w-full h-full flex items-center justify-center text-white/50 text-xs">Carregando mapa...</div> 
-})
 
 type CountryRow = Database['public']['Tables']['countries']['Row']
 type DiplomacyRow = Database['public']['Tables']['diplomacy']['Row']
@@ -46,7 +40,7 @@ export default function PaisPage() {
   const slug = params.slug as string
 
   const [loading, setLoading] = useState(true)
-  const [country, setCountry] = useState<CountryRow | null>(null)
+  const [country, setCountry] = useState<any>(null)
   const [userProfile, setUserProfile] = useState<UserRow | null>(null)
   const [economy, setEconomy] = useState<EconomyRow | null>(null)
   const [relation, setRelation] = useState<DiplomacyRow | null>(null)
@@ -68,7 +62,8 @@ export default function PaisPage() {
   const [isFightingAgainst, setIsFightingAgainst] = useState(false)
 
   const [bannerIndex, setBannerIndex] = useState(0)
-  const bannerImages = country?.banner_urls || []
+  // ✅ CORREÇÃO: Tipagem explícita de string[] para o bannerImages
+  const bannerImages: string[] = country?.banner_urls || []
   const hasBanner = bannerImages.length > 0
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
   
@@ -116,7 +111,7 @@ export default function PaisPage() {
         query = query.eq('slug', slug)
       }
 
-      const { data: countryData, error: countryError } = await query.maybeSingle<CountryRow>()
+      const { data: countryData, error: countryError } = await query.maybeSingle()
 
       if (countryError || !countryData) {
         setError('País não encontrado')
@@ -302,7 +297,7 @@ export default function PaisPage() {
     const action = hasRecommended ? 'remove' : 'add';
     
     setHasRecommended(!hasRecommended);
-    setCountry(prev => prev ? {
+    setCountry((prev: any) => prev ? {
       ...prev,
       recommendations_count: Math.max(0, (prev.recommendations_count ?? 0) + (action === 'add' ? 1 : -1))
     } : null);
@@ -333,6 +328,8 @@ export default function PaisPage() {
   const isOnline = Date.now() - lastLogin < 5 * 60 * 1000
   const roleLabel = country.is_active ? 'Jogador' : 'NPC'
 
+  const totalHabitantes = totalPop + totalBuildings
+
   const displayedRegions = expandedRegions ? regions : regions.slice(0, 1)
 
   return (
@@ -358,7 +355,6 @@ export default function PaisPage() {
           </button>
         </div>
 
-        {/* Info sobre o banner */}
         <div className="absolute bottom-0 inset-x-0 z-10">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 pb-6 pt-24 flex items-center gap-4">
             <div className="w-20 h-14 rounded border-2 border-white/20 overflow-hidden shadow-lg bg-black shrink-0">
@@ -452,37 +448,13 @@ export default function PaisPage() {
             <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden shadow-lg">
               <div className="bg-[#1e3a8a] px-4 py-2 flex items-center justify-center gap-2"><Flag size={16} className="text-white" /><h2 className="text-white font-bold text-sm uppercase tracking-widest">Doméstico</h2></div>
               <div className="flex flex-col">
-                <TableRow label="Sistema" value={country.systems || 'Democracia'} />
+                <TableRow label="Regime" value={country.regime || 'Não definido'} />
                 <TableRow label="Estrutura" value={country.state_structure || 'República'} />
-                <TableRow label="Capital" value={country.capital} />
                 <TableRow label="Religião" value={country.religion || 'Nenhuma'} />
                 <TableRow label="Lema" value={country.motto || 'Nenhum'} />
                 <TableRow label="Idioma" value={country.language || 'Inglês'} />
                 <TableRow label="Governabilidade" value={`${countryGov}%`} />
-              </div>
-            </div>
-
-            <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden shadow-lg">
-              <div className="bg-[#1e3a8a] px-4 py-2 flex items-center justify-center gap-2"><Crown size={16} className="text-white" /><h2 className="text-white font-bold text-sm uppercase tracking-widest">Símbolos Nacionais</h2></div>
-              <div className="p-4 grid grid-cols-2 gap-4">
-                <div className="flex flex-col items-center p-3 bg-black/20 border border-surface-border rounded-lg">
-                  <p className="text-[10px] text-white/50 uppercase font-bold tracking-widest mb-2">Animal Oficial</p>
-                  <div className="w-20 h-20 rounded-lg overflow-hidden border border-white/10 bg-black/50 mb-3 shadow-inner flex items-center justify-center p-1">
-                    {country.animal_image_url ? <img src={country.animal_image_url} className="w-full h-full object-contain" /> : <div className="w-full h-full flex items-center justify-center text-3xl">🐾</div>}
-                  </div>
-                  <p className="text-white font-bold text-sm text-center">{country.official_animal || 'Nenhum'}</p>
-                </div>
                 
-                <div className="flex flex-col items-center p-3 bg-black/20 border border-surface-border rounded-lg">
-                  <p className="text-[10px] text-white/50 uppercase font-bold tracking-widest mb-2">Moeda</p>
-                  <div className="w-20 h-20 rounded-lg overflow-hidden border border-white/10 bg-black/50 mb-3 shadow-inner flex items-center justify-center p-1">
-                    {country.currency_logo_url ? <img src={country.currency_logo_url} className="w-full h-full object-contain" /> : <div className="w-full h-full flex items-center justify-center text-3xl">💰</div>}
-                  </div>
-                  <p className="text-white font-bold text-sm text-center">{country.currency || 'Dólar'}</p>
-                </div>
-              </div>
-              
-              <div className="flex flex-col border-t border-surface-border">
                 <TableRow label="Política Doméstica" value={country.domestic_policy || 'Não definida'} />
                 <TableRow label="Políticas Sociais" value={country.social_policies || 'Não definidas'} />
                 <TableRow label="Política de Guerra" value={country.war_policy || 'Não definida'} />
@@ -510,15 +482,13 @@ export default function PaisPage() {
             <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden shadow-lg">
               <div className="bg-[#1e3a8a] px-4 py-2 flex items-center justify-center gap-2"><Coins size={16} className="text-white" /><h2 className="text-white font-bold text-sm uppercase tracking-widest">Economia</h2></div>
               <div className="flex flex-col">
-                <TableRow label="População" value={formatNumber(totalPop)} />
+                <TableRow label="Habitantes" value={formatNumber(totalHabitantes)} />
                 <TableRow label="Dinheiro" value={formatMoney(economy?.money || 0)} bold />
                 <TableRow label="Receitas" value={formatMoney(economy?.revenue || 0)} />
                 <TableRow label="Despesas" value={formatMoney(economy?.expenses || 0)} />
                 <TableRow label="Exportação" value={formatMoney(economy?.exports || 0)} />
                 <TableRow label="Importação" value={formatMoney(economy?.imports || 0)} />
-                <TableRow label="Poluição" value={`${formatNumber(totalPollution)} Pts`} />
                 <TableRow label="Inflação" value={`${Number(economy?.inflation || 0).toFixed(1)}%`} />
-                <TableRow label="IDH" value={Number(economy?.idh || 0).toFixed(3)} />
                 <TableRow label="Edifícios" value={totalBuildings} />
               </div>
             </div>
@@ -569,45 +539,51 @@ export default function PaisPage() {
               </div>
             </div>
 
-            <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden shadow-lg flex flex-col h-64 relative z-0">
-              <div className="bg-[#1e3a8a] px-4 py-2 flex items-center justify-center gap-2 z-10 relative">
-                <Map size={16} className="text-white" />
-                <h2 className="text-white font-bold text-sm uppercase tracking-widest">Mapa</h2>
-              </div>
-              <div className="flex-1 relative">
-                <DynamicMap />
-              </div>
-            </div>
-
-            <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden shadow-lg flex-1">
-              <div className="bg-[#1e3a8a] px-4 py-2 flex items-center justify-center gap-2">
-                <Landmark size={16} className="text-white" />
-                <h2 className="text-white font-bold text-sm uppercase tracking-widest">Regiões [{regions.length}]</h2>
+            <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden shadow-lg">
+              <div className="bg-[#1e3a8a] px-4 py-2 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Landmark size={16} className="text-white" />
+                  <h2 className="text-white font-bold text-sm uppercase tracking-widest">Regiões [{regions.length}]</h2>
+                </div>
+                {regions.length > 1 && (
+                  <button onClick={() => setExpandedRegions(!expandedRegions)} className="text-white/70 hover:text-white transition-colors">
+                    {expandedRegions ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                  </button>
+                )}
               </div>
               <div className="flex flex-col">
                 {regions.length === 0 ? (
                   <p className="text-white/30 text-sm text-center py-4">Nenhuma região cadastrada</p>
                 ) : (
                   <>
-                    {displayedRegions.map((r: any) => (
-                      <div key={r.id} className="flex border-b border-surface-border last:border-0 group hover:bg-white/5 transition-colors cursor-pointer">
-                        <div className="w-1/2 p-3 border-r border-surface-border">
-                          <Link href={`/game/regiao/${r.id}`} className="text-blue-400 font-bold text-sm hover:underline block mb-1">{r.name}</Link>
-                          <p className="text-white/70 text-xs font-mono">Pop: {formatNumber(r.population || 0)}</p>
-                          <p className="text-white/70 text-xs font-mono">Infra: {(totalInfra / (regions.length || 1)).toFixed(2)}</p>
-                          <p className="text-white/70 text-xs font-mono">Poluição: {formatNumber(r.pollution || 0)}</p>
+                    {displayedRegions.map((r: any) => {
+                      const terrainString = `${r.biome || 'Desconhecido'} / ${r.relief || 'Desconhecido'} ${r.is_coast ? '(Anfíbio)' : ''}`
+                      return (
+                        <div key={r.id} className="flex border-b border-surface-border last:border-0 group hover:bg-white/5 transition-colors cursor-pointer">
+                          <div className="w-1/2 p-3 border-r border-surface-border flex flex-col justify-center">
+                            <Link href={`/game/regiao/${r.id}`} className="text-blue-400 font-bold text-sm hover:underline block mb-1">{r.name}</Link>
+                            <p className="text-white/70 text-[10px] font-mono">Habitantes: {formatNumber(r.population || 0)}</p>
+                            <p className="text-white/70 text-[10px] font-mono">Poluição: {formatNumber(r.pollution || 0)}</p>
+                            <p className="text-white/70 text-[10px] font-mono">IDH: {Number(r.idh || 0).toFixed(3)}</p>
+                            <p className="text-[10px] font-mono text-primary/80 uppercase mt-1 truncate" title={terrainString}>{terrainString}</p>
+                          </div>
+                          
+                          <div className="w-1/2 bg-black/50 relative overflow-hidden">
+                            {r.image_url ? (
+                              <img src={r.image_url} alt={r.name} className="w-full h-full object-cover opacity-80 group-hover:scale-105 transition-transform duration-500" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-white/10"><Landmark size={24} /></div>
+                            )}
+                            
+                            {r.coat_of_arms_source_url && (
+                              <div className="absolute top-2 left-2 w-10 h-10 rounded-full border-2 border-primary/50 bg-black/80 flex items-center justify-center overflow-hidden shadow-lg p-0.5 z-10">
+                                <img src={r.coat_of_arms_source_url} alt="Brasão" className="w-full h-full object-contain drop-shadow-md" />
+                              </div>
+                            )}
+                          </div>
                         </div>
-                        <div className="w-1/2 bg-black/50 relative overflow-hidden">
-                          {r.image_url ? <img src={r.image_url} alt={r.name} className="w-full h-full object-cover opacity-80" /> : <div className="w-full h-full flex items-center justify-center text-white/10"><Landmark size={24} /></div>}
-                        </div>
-                      </div>
-                    ))}
-                    
-                    {regions.length > 1 && (
-                      <button onClick={() => setExpandedRegions(!expandedRegions)} className="w-full py-2 bg-surface-input hover:bg-white/5 text-white/60 hover:text-white transition-colors flex items-center justify-center gap-1 text-xs font-bold uppercase tracking-widest border-t border-surface-border">
-                        {expandedRegions ? <><Minus size={14}/> Ocultar Regiões</> : <><Plus size={14}/> Ver Todas as Regiões ({regions.length})</>}
-                      </button>
-                    )}
+                      )
+                    })}
                   </>
                 )}
               </div>
@@ -624,13 +600,19 @@ export default function PaisPage() {
             </div>
             <div className="p-4">
               {economy ? (
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                   {[
-                    { label: 'Comida', value: economy.food }, { label: 'Ouro', value: economy.gold },
-                    { label: 'Ferro', value: economy.iron }, { label: 'Petróleo', value: economy.oil },
-                    { label: 'Madeira', value: economy.wood }, { label: 'Urânio', value: economy.uranium },
-                    { label: 'Carvão', value: economy.coal }, { label: 'Aço', value: economy.steel },
+                    { label: 'Comida', value: economy.food }, 
+                    { label: 'Ouro', value: economy.gold },
+                    { label: 'Ferro', value: economy.iron }, 
+                    { label: 'Petróleo', value: economy.oil },
+                    { label: 'Madeira', value: economy.wood }, 
+                    { label: 'Urânio', value: economy.uranium },
+                    { label: 'Carvão', value: economy.coal }, 
+                    { label: 'Aço', value: economy.steel },
                     { label: 'Energia', value: economy.energy },
+                    { label: 'Água', value: (economy as any).water }, 
+                    { label: 'Concreto', value: (economy as any).concrete }, 
                   ].map((res, i) => (
                     <div key={i} className="bg-[#060A14] rounded-xl p-4 flex flex-col items-center justify-center border border-white/5 shadow-inner">
                       <p className="text-white font-black text-lg font-mono leading-none mb-1">{formatNumber(res.value || 0)}</p>
@@ -678,7 +660,8 @@ export default function PaisPage() {
             <div className="overflow-y-auto custom-scrollbar flex-1 p-2">
               {bannerImages.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {bannerImages.map((url, i) => (
+                  {/* ✅ CORREÇÃO DO TS(7006) AQUI */}
+                  {bannerImages.map((url: string, i: number) => (
                     <div key={i} className="aspect-video bg-black/50 rounded-lg overflow-hidden border border-white/10">
                       <img src={url} alt={`Galeria ${i+1}`} className="w-full h-full object-cover hover:scale-105 transition-transform duration-500" />
                     </div>

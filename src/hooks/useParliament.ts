@@ -119,21 +119,21 @@ function parseParliament(value: unknown): Parliament | null {
 
   const id = asString(value.id)
   const countryId = asNumber(value.country_id)
-  const coalitionSeats = asNumber(value.coalition_seats)
-  const oppositionSeats = asNumber(value.opposition_seats)
-  const totalSeats = asNumber(value.total_seats)
-  const lastElectionAt = asString(value.last_election_at)
-  const lastRandomAt = asString(value.last_random_at)
-  const electionType = value.election_type
-  const updatedAt = asString(value.updated_at)
+  
+  // ✅ BLINDAGEM: Valores padrão se vierem nulos do banco
+  const coalitionSeats = asNumber(value.coalition_seats) ?? 0
+  const oppositionSeats = asNumber(value.opposition_seats) ?? 0
+  const totalSeats = asNumber(value.total_seats) ?? 100
+  const electionType = (value.election_type === 'trust' || value.election_type === 'random') 
+    ? value.election_type 
+    : 'trust'
+  
+  const now = new Date().toISOString()
+  const lastElectionAt = asString(value.last_election_at) || now
+  const lastRandomAt = asString(value.last_random_at) || now
+  const updatedAt = asString(value.updated_at) || now
 
-  if (
-    !id || countryId === null || coalitionSeats === null ||
-    oppositionSeats === null || totalSeats === null ||
-    !lastElectionAt || !lastRandomAt ||
-    (electionType !== 'trust' && electionType !== 'random') ||
-    !updatedAt
-  ) {
+  if (!id || countryId === null) {
     return null
   }
 
@@ -313,6 +313,7 @@ export function useParliament() {
         .maybeSingle()
 
       if (pError) throw pError
+      
       setParliament(parseParliament(pData))
 
       const { data: lData, error: lError } = await supabase

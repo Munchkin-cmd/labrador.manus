@@ -7,28 +7,28 @@ import { formatNumber, formatMoney } from '@/utils/format'
 import { 
   Banknote, Coins, Pickaxe, Factory, Droplet, Flame, Trees, Atom, 
   Wheat, Zap, Droplets, Box, Shield, Plane, Bot, Rocket, Radiation, 
-  Anchor, Ship, User, Clock, AlertTriangle, BarChart3
+  Anchor, Ship, User, Clock, AlertTriangle, BarChart3, Mountain, TreePine
 } from 'lucide-react'
-
-const TERRAIN_RESOURCES: Record<string, string[]> = {
-  planicie: ['Madeira', 'Petróleo', 'Carvão'],
-  orogenico: ['Ouro', 'Ferro', 'Urânio'],
-  extremista: ['Petróleo', 'Urânio'],
-  anfibio: ['Madeira', 'Ouro', 'Petróleo'],
-}
 
 export default function ControlePage() {
   const { economy, buildings, countryData, economyRpc, loading, error } = useEco()
   const [military, setMilitary] = useState<any>(null)
+  const [regions, setRegions] = useState<any[]>([])
   const [timeLeft, setTimeLeft] = useState('05:00')
 
   useEffect(() => {
-    async function fetchMilitary() {
+    async function fetchData() {
       if (!countryData?.id) return
-      const { data } = await supabase.from('military').select('*').eq('country_id', countryData.id).maybeSingle()
-      setMilitary(data)
+      
+      // Busca dados militares
+      const { data: milData } = await supabase.from('military').select('*').eq('country_id', countryData.id).maybeSingle()
+      setMilitary(milData)
+
+      // ✅ Busca as regiões do país para pegar os terrenos corretos
+      const { data: regData } = await supabase.from('regions').select('biome, relief, is_coast').eq('country_id', countryData.id)
+      if (regData) setRegions(regData)
     }
-    fetchMilitary()
+    fetchData()
   }, [countryData?.id])
 
   // ⏱️ Timer do Ciclo
@@ -75,10 +75,13 @@ export default function ControlePage() {
   const hasParalyzedBuildings = paralyzedBuildings.length > 0
   const hasParalyzedPowerPlants = paralyzedBuildings.some((b: any) => b.building_catalog?.produces === 'energy')
 
-  const terrainResources = TERRAIN_RESOURCES[countryData.terrain?.toLowerCase() || 'planicie'] || []
-
   const globalPollution = Number((economy as any).pollution || 0)
   const pollutionPenalty = Math.max(0.1, 1 - (globalPollution * 0.001))
+
+  // ✅ Extrai os biomas e relevos únicos das regiões do país
+  const uniqueBiomes = Array.from(new Set(regions.map(r => r.biome).filter(Boolean)))
+  const uniqueReliefs = Array.from(new Set(regions.map(r => r.relief).filter(Boolean)))
+  const hasCoast = regions.some(r => r.is_coast === true)
 
   const warehouseResources = [
     { icon: <Wheat size={20} />, label: 'Comida', value: (economy as any).food },
@@ -96,22 +99,22 @@ export default function ControlePage() {
   ]
 
   const militaryItems = [
-    { icon: <User size={20} />, label: 'Soldados', value: military?.soldiers },
-    { icon: <Shield size={20} />, label: 'Tanques', value: military?.tanks },
+    { icon: <User size={20} />, label: 'Soldados', value: military?.infantry },
+    { icon: <Shield size={20} />, label: 'Tanques', value: military?.tank },
     { icon: <Plane size={20} />, label: 'Aeronaves', value: military?.aircraft },
     { icon: <Flame size={20} />, label: 'Artilharia', value: military?.artillery },
-    { icon: <Plane size={20} />, label: 'Helicópteros', value: military?.helicopters },
-    { icon: <Bot size={20} />, label: 'Drones', value: military?.drones },
-    { icon: <Rocket size={20} />, label: 'Mísseis', value: military?.missiles },
-    { icon: <Radiation size={20} />, label: 'Ogivas', value: military?.warheads },
-    { icon: <Ship size={20} />, label: 'Navios', value: military?.ships },
-    { icon: <Anchor size={20} />, label: 'Submarinos', value: military?.submarines },
+    { icon: <Plane size={20} />, label: 'Helicópteros', value: military?.helicopter },
+    { icon: <Bot size={20} />, label: 'Drones', value: military?.drone },
+    { icon: <Rocket size={20} />, label: 'Mísseis', value: military?.missile },
+    { icon: <Radiation size={20} />, label: 'Ogivas', value: military?.nuclear_warhead },
+    { icon: <Ship size={20} />, label: 'Navios', value: military?.destroyer },
+    { icon: <Anchor size={20} />, label: 'Submarinos', value: military?.submarine },
   ]
 
   return (
     <div className="flex flex-col gap-6 pb-10 px-4 sm:px-6 pt-68 max-w-5xl mx-auto w-full relative">
       
-      {/* ✅ TÍTULO PADRONIZADO (Estilo Doméstico) */}
+      {/* TÍTULO PADRONIZADO */}
       <div className="flex items-center gap-2 mb-2 pl-1 w-full mt-2">
         <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
         <div className="text-xs font-bold text-white uppercase tracking-widest flex-1 flex items-center justify-between">
@@ -121,7 +124,7 @@ export default function ControlePage() {
         </div>
       </div>
 
-      {/* ✅ NOVO BANNER DA MOEDA (Substitui o Status do Ciclo) */}
+      {/* BANNER DA MOEDA */}
       <div className="relative w-full h-32 md:h-40 rounded-xl overflow-hidden border border-surface-border shadow-lg flex items-center justify-center group">
         <div className="absolute inset-0 bg-surface-input" />
         <div className="absolute inset-0 bg-gradient-to-r from-primary/20 via-black/40 to-black/80" />
@@ -161,7 +164,7 @@ export default function ControlePage() {
         </div>
       )}
 
-      {/* ARMAZÉM DE RECURSOS (Com Timer à direita) */}
+      {/* ARMAZÉM DE RECURSOS */}
       <div>
         <div className="flex items-center justify-between mb-3 pl-1">
           <div className="flex items-center gap-2">
@@ -169,7 +172,6 @@ export default function ControlePage() {
             <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest font-mono">Armazém de Recursos</p>
           </div>
           
-          {/* ✅ TIMER MOVIDO PARA CÁ */}
           <div className="flex items-center gap-1.5 bg-surface-input border border-surface-border px-2.5 py-1 rounded-md text-primary font-mono text-xs font-bold shadow-inner">
             <Clock size={14} /> <span>{timeLeft}</span>
           </div>
@@ -194,14 +196,31 @@ export default function ControlePage() {
         </div>
       </div>
 
-      {/* INFORMAÇÕES DO TERRENO */}
-      <div className="bg-surface-input border border-surface-border rounded-lg p-4">
-        <p className="text-xs font-bold text-white mb-1 uppercase tracking-widest">
-          TERRENO NACIONAL: <span className="text-primary">{countryData.terrain || 'Desconhecido'}</span>
-        </p>
-        <p className="text-[10px] text-white/50 font-mono">
-          ✨ Recursos disponíveis para exploração: <span className="text-white/80 font-semibold">{terrainResources.join(', ')}</span>
-        </p>
+      {/* ✅ INFORMAÇÕES DO TERRENO (Agora puxando das Regiões) */}
+      <div className="bg-surface-input border border-surface-border rounded-lg p-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+        
+        <div className="flex items-center gap-2">
+          <TreePine size={16} className="text-green-500" />
+          <p className="text-xs font-bold text-white uppercase tracking-widest">
+            BIOMAS: <span className="text-green-400">{uniqueBiomes.length > 0 ? uniqueBiomes.join(', ') : 'Desconhecido'}</span>
+          </p>
+        </div>
+        
+        <div className="flex items-center gap-2">
+          <Mountain size={16} className="text-orange-400" />
+          <p className="text-xs font-bold text-white uppercase tracking-widest">
+            RELEVOS: <span className="text-orange-400">{uniqueReliefs.length > 0 ? uniqueReliefs.join(', ') : 'Desconhecido'}</span>
+          </p>
+        </div>
+
+        {hasCoast && (
+          <div className="flex items-center gap-2">
+            <Droplets size={16} className="text-blue-400" />
+            <p className="text-xs font-bold text-white uppercase tracking-widest">
+              ANFÍBIO: <span className="text-blue-400">Sim</span>
+            </p>
+          </div>
+        )}
       </div>
 
     </div>
