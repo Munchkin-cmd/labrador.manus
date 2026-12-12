@@ -4,18 +4,16 @@ import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase/client'
 import { 
-  Trophy, ArrowLeft, List, BarChart3, RefreshCw, 
+  Trophy, ArrowLeft, RefreshCw, 
   Activity, Coins, Building2, Percent, Swords, 
-  Newspaper, Package, Factory, TrendingDown, LineChart as LineChartIcon
+  Newspaper, Package, Factory, TrendingDown
 } from 'lucide-react'
-import { 
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer
-} from 'recharts'
 
 type RankingType = {
   country_id: number
   name: string
   flag_emoji: string
+  flagUrl: string | null
   slug: string | null
   value: number
   formattedValue: string
@@ -27,7 +25,6 @@ type SelectOption = {
   value: string
 }
 
-// ✅ Mapeamento de Cores dos Grupos
 const GROUP_COLORS: Record<string, string> = {
   'Indicadores': 'border-blue-500/30 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20',
   'Economia': 'border-green-500/30 bg-green-500/10 text-green-400 hover:bg-green-500/20',
@@ -40,17 +37,10 @@ const GROUP_COLORS: Record<string, string> = {
   'Consumo de Recursos': 'border-pink-500/30 bg-pink-500/10 text-pink-400 hover:bg-pink-500/20',
 }
 
-// ✅ Mapeamento de Ícones dos Grupos
 const GROUP_ICONS: Record<string, any> = {
-  'Indicadores': Activity,
-  'Economia': Coins,
-  'Edifícios e Regiões': Building2,
-  'Taxas': Percent,
-  'Militar': Swords,
-  'Artigos': Newspaper,
-  'Estoque de Recursos': Package,
-  'Produção de Recursos': Factory,
-  'Consumo de Recursos': TrendingDown,
+  'Indicadores': Activity, 'Economia': Coins, 'Edifícios e Regiões': Building2,
+  'Taxas': Percent, 'Militar': Swords, 'Artigos': Newspaper,
+  'Estoque de Recursos': Package, 'Produção de Recursos': Factory, 'Consumo de Recursos': TrendingDown,
 }
 
 const formatRankingValue = (value: number, isMoney: boolean = false) => {
@@ -62,10 +52,7 @@ const formatRankingValue = (value: number, isMoney: boolean = false) => {
   ]
   const tier = suffixes.find(t => Math.abs(value) >= t.value)
   const prefix = isMoney ? '$' : ''
-  
-  if (tier) {
-    return `${prefix}${(value / tier.value).toFixed(3)}${tier.symbol}`
-  }
+  if (tier) return `${prefix}${(value / tier.value).toFixed(2)}${tier.symbol}`
   return `${prefix}${value.toFixed(0)}`
 }
 
@@ -76,53 +63,48 @@ export default function RankingsPage() {
     regions: [], articles: [], taxes: []
   })
   
-  const [viewMode, setViewMode] = useState<'list' | 'chart'>('list')
   const [activeGroup, setActiveGroup] = useState<string>('Indicadores')
   const [selectedMetric, setSelectedMetric] = useState<string>('idh')
   const [rankings, setRankings] = useState<RankingType[]>([])
 
-  // ✅ Opções Atualizadas Sem Emojis
   const options: SelectOption[] = [
     { group: 'Indicadores', label: 'IDH', value: 'idh' },
     { group: 'Indicadores', label: 'Cresc. Populacional', value: 'population_growth' },
     { group: 'Indicadores', label: 'Inflação', value: 'inflation' },
     { group: 'Indicadores', label: 'Poluição', value: 'pollution' },
     { group: 'Indicadores', label: 'População', value: 'population' },
-    
     { group: 'Economia', label: 'Dinheiro', value: 'money' },
     { group: 'Economia', label: 'Receitas', value: 'revenue' },
     { group: 'Economia', label: 'Despesas Totais', value: 'expenses' },
     { group: 'Economia', label: 'Exportação', value: 'exports' },
     { group: 'Economia', label: 'Importação', value: 'imports' },
-    { group: 'Economia', label: 'Lucro Bruto', value: 'gross_profit' },
     { group: 'Economia', label: 'Manut. de Infraestrutura', value: 'infra_maintenance' },
     { group: 'Economia', label: 'Manut. Militar (Est.)', value: 'military_maintenance' },
-    
     { group: 'Edifícios e Regiões', label: 'Total de Edifícios', value: 'total_buildings' },
     { group: 'Edifícios e Regiões', label: 'Total de Regiões', value: 'total_regions' },
-    
     { group: 'Taxas', label: 'Imposto de Renda (%)', value: 'income_tax' },
     { group: 'Taxas', label: 'Imposto Propriedade (%)', value: 'property_tax' },
     { group: 'Taxas', label: 'Imposto Manufatura (%)', value: 'manufacturing_tax' },
-
     { group: 'Militar', label: 'Soldados', value: 'soldiers' },
     { group: 'Militar', label: 'Tanques', value: 'tanks' },
     { group: 'Militar', label: 'Aeronaves', value: 'aircraft' },
-    { group: 'Militar', label: 'Artilharia', value: 'artillery' },
-    { group: 'Militar', label: 'Helicópteros', value: 'helicopters' },
+    { group: 'Militar', label: 'Navios', value: 'ships' },
+    { group: 'Militar', label: 'Submarinos', value: 'submarines' },
     { group: 'Militar', label: 'Drones', value: 'drones' },
     { group: 'Militar', label: 'Mísseis', value: 'missiles' },
     { group: 'Militar', label: 'Ogivas', value: 'warheads' },
-    { group: 'Militar', label: 'Munição', value: 'ammunition' },
-
+    { group: 'Militar', label: 'Helicópteros', value: 'helicopters' },
+    { group: 'Militar', label: 'Artilharia', value: 'artillery' },
     { group: 'Artigos', label: 'Total de Artigos', value: 'total_articles' },
     { group: 'Artigos', label: 'Mais Votos (Likes)', value: 'total_likes' },
   ]
 
+  // ✅ Adicionando Água e Concreto
   const resources = [
     { key: 'food', label: 'Comida' }, { key: 'gold', label: 'Ouro' }, { key: 'iron', label: 'Ferro' },
     { key: 'oil', label: 'Petróleo' }, { key: 'wood', label: 'Madeira' }, { key: 'uranium', label: 'Urânio' },
     { key: 'coal', label: 'Carvão' }, { key: 'steel', label: 'Aço' }, { key: 'energy', label: 'Energia' },
+    { key: 'water', label: 'Água' }, { key: 'concrete', label: 'Concreto' },
   ]
 
   resources.forEach(res => {
@@ -139,19 +121,19 @@ export default function RankingsPage() {
 
   const fetchAllData = useCallback(async () => {
     setLoading(true)
-    
     const [
       { data: countries }, { data: economies }, { data: militaries },
       { data: buildings }, { data: catalog }, { data: equipmentCatalog }, { data: regions },
       { data: articles }, { data: taxes }
     ] = await Promise.all([
-      supabase.from('countries').select('id, name, flag_emoji, slug, total_regions'),
+      supabase.from('countries').select('id, name, flag_emoji, slug, total_regions, users(flag_url)'),
       supabase.from('economy').select('*'),
       supabase.from('military').select('*'),
       supabase.from('buildings').select('country_id, building_type, quantity'),
-      supabase.from('building_catalog').select('type, profit_money, produces, produces_qty, maint_food, maint_gold, maint_iron, maint_oil, maint_wood, maint_uranium, maint_coal, maint_steel, maint_money, energy_cost'),
+      // ✅ Adicionado maint_water e maint_concrete no select
+      supabase.from('building_catalog').select('type, profit_money, produces, produces_qty, maint_food, maint_gold, maint_iron, maint_oil, maint_wood, maint_uranium, maint_coal, maint_steel, maint_money, energy_cost, maint_water, maint_concrete'),
       supabase.from('equipment_catalog').select('type, maint_money'),
-      supabase.from('regions').select('country_id, population, pollution'), // ✅ Novas colunas
+      supabase.from('regions').select('country_id, population, pollution').limit(10000),
       supabase.from('articles').select('country_id, likes'),
       supabase.from('taxes').select('country_id, income_tax, property_tax, manufacturing_tax')
     ])
@@ -164,9 +146,7 @@ export default function RankingsPage() {
     setLoading(false)
   }, [])
 
-  useEffect(() => {
-    fetchAllData()
-  }, [fetchAllData])
+  useEffect(() => { fetchAllData() }, [fetchAllData])
 
   useEffect(() => {
     if (loading || rawData.countries.length === 0) return
@@ -182,16 +162,14 @@ export default function RankingsPage() {
       const cRegions = regions.filter((r: any) => Number(r.country_id) === Number(c.id))
       const cArticles = articles.filter((a: any) => Number(a.country_id) === Number(c.id))
       
-      // ✅ SOMA POPULAÇÃO E POLUIÇÃO DAS REGIÕES
       const total_pop = cRegions.reduce((acc: number, r: any) => acc + (r.population || 0), 0)
       const total_pol = cRegions.reduce((acc: number, r: any) => acc + (r.pollution || 0), 0)
-
       const total_articles = cArticles.length
       const total_likes = cArticles.reduce((acc: number, a: any) => acc + (a.likes || 0), 0)
 
-      let prod: any = { food: 0, gold: 0, iron: 0, oil: 0, wood: 0, uranium: 0, coal: 0, steel: 0, energy: 0 }
-      let cons: any = { food: 0, gold: 0, iron: 0, oil: 0, wood: 0, uranium: 0, coal: 0, steel: 0, energy: 0 }
-      let gross_profit = 0
+      // ✅ Inicializando water e concrete
+      let prod: any = { food: 0, gold: 0, iron: 0, oil: 0, wood: 0, uranium: 0, coal: 0, steel: 0, energy: 0, water: 0, concrete: 0 }
+      let cons: any = { food: 0, gold: 0, iron: 0, oil: 0, wood: 0, uranium: 0, coal: 0, steel: 0, energy: 0, water: 0, concrete: 0 }
       let total_buildings = 0
       let infra_maintenance = 0
 
@@ -203,21 +181,20 @@ export default function RankingsPage() {
         if (!cat) return
         const qty = Number(b.quantity || 1)
         total_buildings += qty
-        gross_profit += (cat.profit_money || 0) * qty
         infra_maintenance += (cat.maint_money || 0) * qty * inflationMultiplier
 
         if (cat.produces && cat.produces_qty > 0) {
           const resKey = cat.produces.toLowerCase()
           if (prod[resKey] !== undefined) prod[resKey] += cat.produces_qty * qty
         }
-        
         if (cat.energy_cost > 0) {
           cons.energy += cat.energy_cost * qty
           cons.oil += cat.energy_cost * qty * 0.5
           cons.coal += cat.energy_cost * qty * 0.5
         }
         
-        ;['food','gold','iron','oil','wood','uranium','coal','steel'].forEach(res => {
+        // ✅ Adicionando water e concrete no loop de manutenção
+        ;['food','gold','iron','oil','wood','uranium','coal','steel','water','concrete'].forEach(res => {
           if (cat[`maint_${res}`] > 0) cons[res] += cat[`maint_${res}`] * qty * inflationMultiplier
         })
       })
@@ -228,12 +205,17 @@ export default function RankingsPage() {
         if (qty > 0) military_maintenance += qty * Number(eq.maint_money || 0)
       })
 
+      const userData = Array.isArray(c.users) ? c.users[0] : c.users
+      const flagUrl = userData?.flag_url || null
+
+      const finalPopulation = Number(eco.population) || total_pop
+
       const merged: any = { 
         ...c, ...eco, ...mil, ...tax,
-        population: total_pop, // ✅ Injetando soma da população
-        pollution: total_pol,  // ✅ Injetando soma da poluição
-        total_articles, total_likes, total_buildings, total_regions: Number(c.total_regions || 0), gross_profit,
-        infra_maintenance, military_maintenance
+        population: finalPopulation, 
+        pollution: total_pol,
+        total_articles, total_likes, total_buildings, total_regions: Number(c.total_regions || 0),
+        infra_maintenance, military_maintenance, flagUrl
       }
 
       resources.forEach(r => {
@@ -241,7 +223,6 @@ export default function RankingsPage() {
         merged[`prod_${r.key}`] = prod[r.key] || 0
         merged[`cons_${r.key}`] = cons[r.key] || 0
       })
-
       return merged
     })
 
@@ -249,7 +230,7 @@ export default function RankingsPage() {
       let val = Number(c[selectedMetric] || 0)
       let formatted = formatRankingValue(val)
 
-      if (['money', 'revenue', 'expenses', 'exports', 'imports', 'gross_profit', 'infra_maintenance', 'military_maintenance'].includes(selectedMetric)) {
+      if (['money', 'revenue', 'expenses', 'exports', 'imports', 'infra_maintenance', 'military_maintenance'].includes(selectedMetric)) {
         formatted = formatRankingValue(val, true)
       } else if (selectedMetric === 'population') {
         formatted = `${formatRankingValue(val)} hab`
@@ -260,87 +241,59 @@ export default function RankingsPage() {
       }
 
       return {
-        country_id: c.id, name: c.name, flag_emoji: c.flag_emoji, slug: c.slug,
+        country_id: c.id, name: c.name, flag_emoji: c.flag_emoji, flagUrl: c.flagUrl, slug: c.slug,
         value: val, formattedValue: formatted
       }
     })
     
     sorted.sort((a: RankingType, b: RankingType) => b.value - a.value)
     setRankings(sorted)
-
   }, [selectedMetric, rawData, loading])
-
-  const lineChartData = rankings.slice(0, 10).map(r => ({
-    name: r.name,
-    value: r.value,
-  }))
 
   if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
 
   return (
-    // ✅ pt-68
     <div className="max-w-5xl mx-auto pb-24 px-4 sm:px-6 pt-68">
       
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3">
-          <Link href="/game/home" className="text-white/50 hover:text-white bg-white/5 hover:bg-white/10 p-2 rounded-full transition-colors">
-            <ArrowLeft size={20} />
-          </Link>
-          <div>
-            <h1 className="text-2xl font-black text-white uppercase tracking-wider flex items-center gap-2">
-              <Trophy className="text-yellow-400" /> Rankings
-            </h1>
-          </div>
+      {/* Título e Botão de Atualizar */}
+      <div className="flex items-center justify-between gap-2 mb-6">
+        <div className="flex items-center gap-2">
+          <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
+          <h1 className="text-xl font-bold tracking-widest text-white uppercase font-mono flex items-center gap-2">
+            <Trophy className="text-yellow-400" size={20} /> Rankings
+          </h1>
         </div>
-
-        <div className="flex items-center gap-3">
-          <button 
-            onClick={fetchAllData} 
-            className="px-4 py-2 flex items-center gap-2 bg-surface-card border border-surface-border hover:bg-surface-input rounded-lg text-xs font-bold text-white/70 hover:text-white transition-colors shadow-lg" 
-            title="Atualizar Dados"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Atualizar
-          </button>
-          
-          <div className="flex bg-surface-card border border-surface-border rounded-lg p-1 shadow-inner">
-            <button
-              onClick={() => setViewMode('list')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${viewMode === 'list' ? 'bg-primary text-white' : 'text-white/50 hover:text-white'}`}
-            >
-              <List size={16} /> Lista
-            </button>
-            <button
-              onClick={() => setViewMode('chart')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${viewMode === 'chart' ? 'bg-primary text-white' : 'text-white/50 hover:text-white'}`}
-            >
-              <BarChart3 size={16} /> Gráfico
-            </button>
-          </div>
-        </div>
+        
+        <button 
+          onClick={fetchAllData} 
+          className="px-4 py-2 flex items-center gap-2 bg-surface-card border border-surface-border hover:bg-surface-input rounded-lg text-xs font-bold text-white/70 hover:text-white transition-colors shadow-lg"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> 
+          <span className="hidden sm:inline">Atualizar</span>
+        </button>
       </div>
 
+      <Link href="/game/home" className="text-white/50 hover:text-white bg-white/5 hover:bg-white/10 px-3 py-1.5 rounded-lg transition-colors inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest mb-6">
+        <ArrowLeft size={14} /> Voltar
+      </Link>
+
+      {/* Filtros de Grupos */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 mb-4">
         {Object.keys(groupedOptions).map(group => {
           const Icon = GROUP_ICONS[group] || Activity
-          
           return (
             <button
               key={group}
               onClick={() => setActiveGroup(group)}
-              className={`flex items-center justify-center gap-2 border rounded-xl p-3 text-[10px] font-bold font-mono uppercase tracking-widest transition-all ${
-                activeGroup === group 
-                  ? 'ring-2 ring-primary shadow-[0_0_15px_rgba(59,130,246,0.3)] opacity-100' 
-                  : 'opacity-60 hover:opacity-100'
-              } ${GROUP_COLORS[group] || 'bg-surface-card border-surface-border text-white'}`}
+              className={`flex items-center justify-center gap-2 border rounded-xl p-3 text-[10px] font-bold font-mono uppercase tracking-widest transition-all ${activeGroup === group ? 'ring-2 ring-primary shadow-[0_0_15px_rgba(59,130,246,0.3)] opacity-100' : 'opacity-60 hover:opacity-100'} ${GROUP_COLORS[group] || 'bg-surface-card border-surface-border text-white'}`}
             >
-              <Icon size={14} />
-              {group}
+              <Icon size={14} /> {group}
             </button>
           )
         })}
       </div>
 
+      {/* Seleção da Métrica */}
       {activeGroup && (
         <div className="bg-surface-card border border-surface-border rounded-xl p-4 mb-6 shadow-lg">
           <p className="text-[10px] text-white/40 font-mono uppercase tracking-widest mb-3">Selecione a métrica</p>
@@ -349,11 +302,7 @@ export default function RankingsPage() {
               <button
                 key={opt.value}
                 onClick={() => setSelectedMetric(opt.value)}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors border ${
-                  selectedMetric === opt.value
-                    ? 'bg-primary border-primary text-white shadow-md'
-                    : 'bg-black/30 border-white/10 text-white/60 hover:bg-white/5 hover:text-white'
-                }`}
+                className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors border ${selectedMetric === opt.value ? 'bg-primary border-primary text-white shadow-md' : 'bg-black/30 border-white/10 text-white/60 hover:bg-white/5 hover:text-white'}`}
               >
                 {opt.label}
               </button>
@@ -362,73 +311,42 @@ export default function RankingsPage() {
         </div>
       )}
 
-      {viewMode === 'list' && (
-        <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-2xl animate-in fade-in">
-          <div className="grid grid-cols-[50px_1fr_100px] sm:grid-cols-[60px_1fr_150px] gap-2 px-4 py-3 bg-surface-input border-b border-surface-border font-bold text-[10px] text-white/50 uppercase tracking-widest">
-            <div className="text-center">Pos</div>
-            <div>País</div>
-            <div className="text-right">Valor</div>
-          </div>
-          <div className="max-h-[600px] overflow-y-auto custom-scrollbar">
-            {rankings.map((r, idx) => {
-              let medal = null;
-              if (idx === 0) medal = <span className="text-xl">🥇</span>;
-              else if (idx === 1) medal = <span className="text-xl">🥈</span>;
-              else if (idx === 2) medal = <span className="text-xl">🥉</span>;
-              else medal = <span className="text-white/40 font-mono text-sm">{idx + 1}º</span>;
+      {/* Lista */}
+      <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-2xl animate-in fade-in">
+        <div className="grid grid-cols-[50px_1fr_100px] sm:grid-cols-[60px_1fr_150px] gap-2 px-4 py-3 bg-surface-input border-b border-surface-border font-bold text-[10px] text-white/50 uppercase tracking-widest">
+          <div className="text-center">Pos</div>
+          <div>País</div>
+          <div className="text-right">Valor</div>
+        </div>
+        <div className="max-h-[600px] overflow-y-auto custom-scrollbar">
+          {rankings.map((r, idx) => {
+            let medal = null;
+            if (idx === 0) medal = <span className="text-xl">🥇</span>;
+            else if (idx === 1) medal = <span className="text-xl">🥈</span>;
+            else if (idx === 2) medal = <span className="text-xl">🥉</span>;
+            else medal = <span className="text-white/40 font-mono text-sm">{idx + 1}º</span>;
 
-              return (
-                <div key={r.country_id} className="grid grid-cols-[50px_1fr_100px] sm:grid-cols-[60px_1fr_150px] gap-2 px-4 py-3 items-center border-b border-surface-border last:border-0 hover:bg-white/5 transition-colors group">
-                  <div className="flex justify-center">{medal}</div>
-                  <div className="flex items-center gap-2 truncate">
+            return (
+              <div key={r.country_id} className="grid grid-cols-[50px_1fr_100px] sm:grid-cols-[60px_1fr_150px] gap-2 px-4 py-3 items-center border-b border-surface-border last:border-0 hover:bg-white/5 transition-colors group">
+                <div className="flex justify-center">{medal}</div>
+                <div className="flex items-center gap-3 truncate">
+                  {r.flagUrl ? (
+                    <img src={r.flagUrl} alt={r.name} className="w-7 h-4 object-cover rounded shadow-sm border border-white/10 shrink-0" />
+                  ) : (
                     <span className="text-xl shrink-0">{r.flag_emoji}</span>
-                    <Link href={`/game/pais/${r.slug || r.country_id}`} className="text-white font-semibold text-sm truncate hover:text-primary transition-colors">
-                      {r.name}
-                    </Link>
-                  </div>
-                  <div className="text-right font-bold font-mono text-sm text-primary">
-                    {r.formattedValue}
-                  </div>
+                  )}
+                  <Link href={`/game/pais/${r.slug || r.country_id}`} className="text-white font-semibold text-sm truncate hover:text-primary transition-colors">
+                    {r.name}
+                  </Link>
                 </div>
-              )
-            })}
-          </div>
+                <div className="text-right font-bold font-mono text-sm text-primary">
+                  {r.formattedValue}
+                </div>
+              </div>
+            )
+          })}
         </div>
-      )}
-
-      {viewMode === 'chart' && (
-        <div className="bg-surface-card border border-surface-border rounded-xl p-4 sm:p-6 shadow-2xl animate-in fade-in">
-          <div className="mb-8">
-            <h3 className="text-sm font-bold text-white uppercase tracking-widest mb-4 flex items-center gap-2">
-              <LineChartIcon size={16} className="text-primary"/> Top 10 - {options.find(o => o.value === selectedMetric)?.label}
-            </h3>
-            <div className="h-[350px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={lineChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#2A2A4A" vertical={false} />
-                  <XAxis dataKey="name" stroke="#64748B" tick={{ fill: '#64748B', fontSize: 10 }} interval={0} angle={-45} textAnchor="end" height={60} />
-                  <YAxis stroke="#64748B" tick={{ fill: '#64748B', fontSize: 10 }} tickFormatter={(val: any) => formatRankingValue(Number(val))} />
-                  
-                  <RechartsTooltip 
-                    contentStyle={{ backgroundColor: '#1A1A2E', borderColor: '#2A2A4A', borderRadius: '8px' }}
-                    itemStyle={{ color: '#fff' }}
-                    formatter={(value: any) => [formatRankingValue(Number(value)), 'Valor']}
-                  />
-                  
-                  <Line 
-                    type="monotone" 
-                    dataKey="value" 
-                    stroke="#3B82F6" 
-                    strokeWidth={3} 
-                    dot={{ r: 4, fill: '#3B82F6', strokeWidth: 0 }} 
-                    activeDot={{ r: 8, fill: '#60A5FA' }} 
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-        </div>
-      )}
+      </div>
 
     </div>
   )

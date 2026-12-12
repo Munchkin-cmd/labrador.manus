@@ -3,44 +3,73 @@
 import { useEffect, useState } from 'react'
 import { useAuthStore } from '@/store/authStore'
 import { supabase } from '@/lib/supabase/client'
-import { MILITARY_IMAGES } from '@/components/buildingImages'
 import { formatMoney, formatNumber } from '@/utils/format'
 import { 
   Shield, Swords, Plane, Ship, Target, Bomb, Users, 
-  Zap, CheckCircle2, XCircle, Minus, Plus, Loader2 
+  Zap, CheckCircle2, XCircle, Minus, Plus, Loader2, Cpu
 } from 'lucide-react'
 
-const MILITARY_UNITS = [
-  { key: 'soldiers', label: 'Soldados', icon: Users, requires: ['barracks'], description: 'Infantaria básica para ocupação e combate.' },
-  { key: 'tanks', label: 'Tanques', icon: Shield, requires: ['arms_factory'], description: 'Blindados pesados para quebrar linhas inimigas.' },
-  { key: 'artillery', label: 'Artilharia', icon: Bomb, requires: ['arms_factory'], description: 'Fogo de longo alcance.' },
-  { key: 'aircraft', label: 'Aeronaves', icon: Plane, requires: ['hangar'], description: 'Superioridade aérea e bombardeios.' },
-  { key: 'helicopters', label: 'Helicópteros', icon: Plane, requires: ['hangar'], description: 'Apoio aéreo e transporte rápido.' },
-  { key: 'drones', label: 'Drones', icon: Target, requires: ['hangar'], description: 'Vigilância e ataques precisos.' },
-  { key: 'missiles', label: 'Mísseis', icon: Swords, requires: ['silo'], description: 'Ataques de longa distância devastadores.' },
-  { key: 'ships', label: 'Navios', icon: Ship, requires: ['dry_dock'], description: 'Poder naval para controle costeiro.' },
-  { key: 'submarines', label: 'Submarinos', icon: Ship, requires: ['dry_dock'], description: 'Guerra naval furtiva.' },
-  { key: 'warheads', label: 'Ogivas', icon: Zap, requires: ['silo', 'nuclear_plant'], description: 'Arma de destruição em massa.' },
-]
+interface Military {
+  id: string
+  country_id: number
+  infantry: number
+  tank: number
+  artillery: number
+  aircraft: number
+  helicopter: number
+  drone: number
+  missile: number
+  destroyer: number
+  submarine: number
+  nuclear_warhead: number
+  tech_levels: Record<string, number> | null
+}
 
-const DEFAULT_BANNER = 'https://images.unsplash.com/photo-1579912422987-aa812e1e1984?q=80&w=2000&auto=format&fit=crop'
+interface Building {
+  building_type: string
+}
 
-type RpcResult = {
+interface EquipmentCatalog {
+  id: string
+  type: string
+  cost_money: number
+  maint_money: number
+  damage: number
+  image_url: string | null
+}
+
+interface RpcResult {
   success: boolean
   error?: string
   message?: string
 }
 
+const MILITARY_UNITS = [
+  { key: 'infantry', label: 'Soldados', icon: Users, requires: ['barracks'], description: 'Infantaria básica para ocupação e combate.' },
+  { key: 'tank', label: 'Tanques', icon: Shield, requires: ['arms_factory'], description: 'Blindados pesados para quebrar linhas inimigas.' },
+  { key: 'artillery', label: 'Artilharia', icon: Bomb, requires: ['arms_factory'], description: 'Fogo de longo alcance.' },
+  { key: 'aircraft', label: 'Aeronaves', icon: Plane, requires: ['hangar'], description: 'Superioridade aérea e bombardeios.' },
+  { key: 'helicopter', label: 'Helicópteros', icon: Plane, requires: ['hangar'], description: 'Apoio aéreo e transporte rápido.' },
+  { key: 'drone', label: 'Drones', icon: Target, requires: ['hangar'], description: 'Vigilância e ataques precisos.' },
+  { key: 'missile', label: 'Mísseis', icon: Swords, requires: ['silo'], description: 'Ataques de longa distância devastadores.' },
+  { key: 'destroyer', label: 'Navios', icon: Ship, requires: ['dry_dock'], description: 'Poder naval para controle costeiro.' },
+  { key: 'submarine', label: 'Submarinos', icon: Ship, requires: ['dry_dock'], description: 'Guerra naval furtiva.' },
+  { key: 'nuclear_warhead', label: 'Ogivas', icon: Zap, requires: ['silo', 'nuclear_plant'], description: 'Arma de destruição em massa.' },
+]
+
+const DEFAULT_BANNER = 'https://images.unsplash.com/photo-1579912422987-aa812e1e1984?q=80&w=2000&auto=format&fit=crop'
+
 export default function ArmyPage() {
   const { country } = useAuthStore()
   
-  const [military, setMilitary] = useState<any>(null)
-  const [buildings, setBuildings] = useState<any[]>([])
-  const [catalog, setCatalog] = useState<any[]>([])
+  const [military, setMilitary] = useState<Military | null>(null)
+  const [buildings, setBuildings] = useState<Building[]>([])
+  const [catalog, setCatalog] = useState<EquipmentCatalog[]>([])
   const [bannerUrl, setBannerUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   
   const [isProcessing, setIsProcessing] = useState<string | null>(null)
+  const [upgradingTech, setUpgradingTech] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Record<string, string | number>>({})
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error', msg: string } | null>(null)
 
@@ -54,9 +83,9 @@ export default function ArmyPage() {
       supabase.from('countries').select('military_banner_url').eq('id', country.id).single()
     ])
 
-    setMilitary(milRes.data || {})
-    setBuildings(bldRes.data || [])
-    setCatalog(catRes.data || [])
+    setMilitary(milRes.data as Military || null)
+    setBuildings(bldRes.data as Building[] || [])
+    setCatalog(catRes.data as EquipmentCatalog[] || [])
     
     if (countryRes.data?.military_banner_url) {
       setBannerUrl(countryRes.data.military_banner_url)
@@ -74,19 +103,39 @@ export default function ArmyPage() {
     return requires.every(req => builtTypes.has(req))
   }
 
+  const handleUpgradeTech = async (unitKey: string) => {
+    if (!country?.id) return
+    setUpgradingTech(unitKey)
+    setFeedback(null)
+
+    const { data, error } = await supabase.rpc('upgrade_tech_level', {
+      p_country_id: country.id,
+      p_unit_type: unitKey 
+    })
+
+    const result = data as unknown as RpcResult
+
+    if (error || !result?.success) {
+      setFeedback({ type: 'error', msg: error?.message || result?.error || 'Erro ao pesquisar tecnologia.' })
+    } else {
+      setFeedback({ type: 'success', msg: result.message || 'Tecnologia atualizada!' })
+      await fetchData()
+    }
+    setUpgradingTech(null)
+  }
+
   async function handleHire(unitKey: string) {
     const qty = Number(quantities[unitKey]) || 1
     setIsProcessing(unitKey)
     setFeedback(null)
 
-    // ✅ CORREÇÃO AQUI: p_unit_type em vez de p_equip_type
     const { data, error } = await supabase.rpc('produce_equipment', {
       p_country_id: country!.id,
       p_unit_type: unitKey, 
       p_quantity: qty
     })
 
-    const result = data as RpcResult
+    const result = data as unknown as RpcResult
 
     if (error || !result?.success) {
       setFeedback({ type: 'error', msg: error?.message || result?.error || 'Erro ao produzir.' })
@@ -105,14 +154,13 @@ export default function ArmyPage() {
     setIsProcessing(unitKey)
     setFeedback(null)
 
-    // ✅ CORREÇÃO AQUI: Removeu o "as any" e ajustou o parâmetro
     const { data, error } = await supabase.rpc('disband_equipment', {
       p_country_id: country!.id,
       p_unit_type: unitKey,
       p_quantity: qty
     })
 
-    const result = data as RpcResult
+    const result = data as unknown as RpcResult
 
     if (error || !result?.success) {
       setFeedback({ type: 'error', msg: error?.message || result?.error || 'Erro ao demitir.' })
@@ -127,6 +175,8 @@ export default function ArmyPage() {
   if (loading) {
     return <div className="flex h-screen items-center justify-center"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
   }
+
+  const techLevels = military?.tech_levels || {}
 
   return (
     <div className="flex flex-col pb-10 max-w-7xl mx-auto w-full pt-68">
@@ -161,14 +211,22 @@ export default function ArmyPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {MILITARY_UNITS.map(unit => {
-            const eqCatalog = catalog.find(c => c.type === unit.key)
+            // ✅ CORREÇÃO: Ignora maiúsculas/minúsculas e espaços em branco no banco
+            const eqCatalog = catalog.find(c => c.type.trim().toLowerCase() === unit.key.trim().toLowerCase())
             const isUnlocked = hasRequirements(unit.requires)
-            const owned = military?.[unit.key] || 0
-            const processing = isProcessing === unit.key
             
+            const owned = military?.[unit.key as keyof Military] as number || 0
+            
+            const processing = isProcessing === unit.key
+            const isUpgrading = upgradingTech === unit.key
+            
+            const unitTechLevel = Number(techLevels[unit.key] || 0)
+            const techBonus = unitTechLevel * 10
+            const nextTechCost = 5000000 * Math.pow(unitTechLevel + 1, 2)
+
             const cost = eqCatalog?.cost_money || 0
             const upkeep = eqCatalog?.maint_money || 0
-            const imgSrc = MILITARY_IMAGES?.[unit.key] || 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?q=80&w=400&auto=format&fit=crop'
+            const imgSrc = eqCatalog?.image_url
 
             return (
               <div 
@@ -177,8 +235,21 @@ export default function ArmyPage() {
                   isUnlocked ? 'border-surface-border shadow-lg' : 'border-red-500/20 opacity-70 grayscale-[50%]'
                 }`}
               >
-                <div className="w-full h-32 relative bg-black/50">
-                  <img src={imgSrc} alt={unit.label} className="w-full h-full object-cover" />
+                <div className="w-full h-32 relative bg-black/50 flex items-center justify-center">
+                  {/* ✅ FALLBACK DE IMAGEM: Se o link estiver quebrado, não renderiza a imagem */}
+                  {imgSrc ? (
+                    <img 
+                      src={imgSrc} 
+                      alt={unit.label} 
+                      className="w-full h-full object-cover" 
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    <unit.icon size={48} className="text-white/10" />
+                  )}
+                  
                   <div className="absolute top-2 right-2 bg-black/80 px-2.5 py-1 rounded-md border border-white/20 backdrop-blur-md">
                     <span className="text-xs font-bold text-white uppercase tracking-wider">Qtd: <strong className="text-primary text-sm">{formatNumber(owned)}</strong></span>
                   </div>
@@ -216,7 +287,8 @@ export default function ArmyPage() {
                   )}
 
                   {isUnlocked && (
-                    <div className="mt-auto">
+                    <div className="mt-auto flex flex-col gap-3">
+                      
                       <div className="flex items-center gap-2">
                         <button 
                           onClick={() => handleFire(unit.key)}
@@ -248,6 +320,40 @@ export default function ArmyPage() {
                           {processing ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} strokeWidth={3} />}
                         </button>
                       </div>
+
+                      <div className="flex flex-col items-end border-t border-white/5 pt-3 mt-1">
+                        <div className="flex items-center gap-1.5 mb-1.5">
+                          <span className="text-[9px] font-bold text-purple-400 uppercase tracking-widest mr-1">
+                            Sup. Tecnológica
+                          </span>
+                          {[1, 2, 3, 4, 5].map(lvl => (
+                            <div 
+                              key={lvl} 
+                              className={`h-2.5 w-5 [clip-path:polygon(0_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%)] transition-all duration-300 ${
+                                unitTechLevel >= lvl 
+                                  ? 'bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.8)]' 
+                                  : 'bg-purple-900/30 border border-purple-500/20'
+                              }`} 
+                            />
+                          ))}
+                        </div>
+
+                        {unitTechLevel < 5 ? (
+                          <button
+                            onClick={() => handleUpgradeTech(unit.key)}
+                            disabled={isUpgrading}
+                            className="text-[9px] font-bold text-purple-400 hover:text-purple-300 transition-colors flex items-center gap-1 uppercase tracking-wider bg-purple-500/10 px-2 py-1 rounded"
+                          >
+                            {isUpgrading ? <Loader2 size={10} className="animate-spin" /> : <Cpu size={10} />}
+                            {isUpgrading ? 'Pesquisando...' : `Upgrade: ${formatMoney(nextTechCost)}`}
+                          </button>
+                        ) : (
+                          <span className="text-[9px] font-bold text-yellow-400 uppercase tracking-wider bg-yellow-500/10 px-2 py-1 rounded">
+                            Nível Máximo (+{techBonus}%)
+                          </span>
+                        )}
+                      </div>
+
                     </div>
                   )}
 

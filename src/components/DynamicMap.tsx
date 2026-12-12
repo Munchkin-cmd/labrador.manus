@@ -19,16 +19,45 @@ type NormalizedProperties = RawProperties & {
   copy_offset?: number
 }
 
+type CountryVisual = {
+  name: string
+  color: string | null
+  id?: string | null
+  slug?: string | null
+}
+
+type MapSelection = {
+  mapKey: string
+  regionName: string
+  countryName: string
+  regionId: string | null
+  countryId: string | null
+  countrySlug: string | null
+  coatOfArmsUrl: string | null
+  countryImageUrl: string | null
+  regionHref: string | null
+  countryHref: string | null
+}
+
 interface DynamicMapProps {
-  onRegionClick?: (regionName: string, countryName: string, regionImageUrl?: string | null, regionId?: string | null) => void
+  onRegionClick?: (regionName: string, countryName: string, regionImageUrl?: string | null, regionId?: string | null, selection?: MapSelection) => void
   filteredCountryNames?: string[]
   isFilterActive?: boolean
-  countryVisuals?: Record<string, { name: string; color: string | null }>
+  countryVisuals?: Record<string, CountryVisual>
   regionIdsByMapKey?: Record<string, string>
   regionNamesByMapKey?: Record<string, string>
+  regionCoatUrlsByMapKey?: Record<string, string | null>
+  countryImageUrlsByMapKey?: Record<string, string | null>
+  countryIdsByMapKey?: Record<string, string | null>
+  countrySlugsByMapKey?: Record<string, string | null>
   territoryVisualsByMapKey?: Record<string, { name: string; color: string | null }>
 }
 
+/**
+ * GeoBoundaries fica em public/geoboundaries.
+ * O Natural Earth original fica em Script/maps, mas precisa ser convertido
+ * para GeoJSON e copiado para public/natural-earth antes do carregamento.
+ */
 const MAP_PATH = '/natural-earth/ne_50m_admin_0_countries_lakes.geojson'
 
 function firstText(properties: RawProperties, keys: string[]) {
@@ -42,6 +71,8 @@ function firstText(properties: RawProperties, keys: string[]) {
 }
 
 function normalizeProperties(properties: RawProperties = {}): NormalizedProperties {
+  // shapeGroup/shapeName/shapeID são os nomes usados pelo arquivo atual do projeto.
+  // Os demais cobrem os campos mais comuns do geoBoundaries e do Natural Earth.
   const mapCode = firstText(properties, [
     'shapeGroup', 'ISO_A3', 'ADM0_A3', 'SOV_A3', 'SU_A3',
     'GID_0', 'GID_0_code', 'iso_3166_1_alpha_3', 'ISO3', 'country_code',
@@ -70,7 +101,7 @@ function normalizeProperties(properties: RawProperties = {}): NormalizedProperti
 
 function findCountryVisual(
   properties: NormalizedProperties,
-  countryVisuals: Record<string, { name: string; color: string | null }>,
+  countryVisuals: Record<string, CountryVisual>,
 ) {
   const codes = [
     properties.mapCode,
@@ -124,6 +155,10 @@ function FitData({ features }: { features: MapFeature[] }) {
   return null
 }
 
+function makeMapKey(properties: NormalizedProperties) {
+  return properties.naturalEarthKey
+}
+
 export default function DynamicMap({
   onRegionClick,
   filteredCountryNames = [],
@@ -131,14 +166,19 @@ export default function DynamicMap({
   countryVisuals = {},
   regionIdsByMapKey = {},
   regionNamesByMapKey = {},
+  regionCoatUrlsByMapKey = {},
+  countryImageUrlsByMapKey = {},
+  countryIdsByMapKey = {},
+  countrySlugsByMapKey = {},
   territoryVisualsByMapKey = {},
 }: DynamicMapProps) {
+  // Começa com uma camada pequena para a página não tentar ler o arquivo
+  // geoBoundaries original de centenas de MB logo na abertura.
   const [mapData, setMapData] = useState<MapData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [selectedMapKey, setSelectedMapKey] = useState<string | null>(null)
-  
   const [search, setSearch] = useState('')
+  const [selectedMapKey, setSelectedMapKey] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -149,11 +189,7 @@ export default function DynamicMap({
     async function load() {
       try {
         const response = await fetch(MAP_PATH, { cache: 'no-store' })
-
-        if (!response.ok) {
-          throw new Error(`Não foi possível carregar o mapa.`)
-        }
-
+        if (!response.ok) throw new Error('Não foi possível carregar o mapa Natural Earth.')
         const parsed = await response.json() as MapData
         if (parsed.type !== 'FeatureCollection' || !Array.isArray(parsed.features)) {
           throw new Error('O arquivo não é uma FeatureCollection GeoJSON válida.')
@@ -192,9 +228,18 @@ export default function DynamicMap({
     [mapData],
   )
 
+  const countryCodes = useMemo(() => {
+    const values = new Set<string>()
+    centralFeatures.forEach((feature) => {
+      const properties = (feature.properties ?? {}) as NormalizedProperties
+      if (properties.mapCode) values.add(properties.mapCode)
+    })
+    return Array.from(values).sort()
+  }, [centralFeatures])
+
   const normalizedSearch = search.trim().toUpperCase()
   const filteredCodes = useMemo(() => {
-    if (!normalizedSearch) return []
+    if (!normalizedSearch) return countryCodes
 
     return centralFeatures
       .map((feature) => (feature.properties ?? {}) as NormalizedProperties)
@@ -204,8 +249,7 @@ export default function DynamicMap({
       ))
       .map((properties) => properties.mapCode)
       .filter(Boolean)
-  }, [centralFeatures, normalizedSearch])
-  
+  }, [centralFeatures, countryCodes, normalizedSearch])
   const filterActive = normalizedSearch.length > 0
 
   const externalFilterActive = isFilterActive && filteredCountryNames.length > 0
@@ -217,7 +261,7 @@ export default function DynamicMap({
 
   const onEachFeature = (feature: MapFeature, layer: L.Layer) => {
     const properties = (feature.properties ?? {}) as NormalizedProperties
-    const mapKey = properties.naturalEarthKey
+    const mapKey = makeMapKey(properties)
 
     layer.on({
       click: () => {
@@ -225,13 +269,30 @@ export default function DynamicMap({
         const territory = territoryVisualsByMapKey[mapKey]
         const regionId = regionIdsByMapKey[mapKey] ?? null
         const regionName = regionNamesByMapKey[mapKey] || country?.name || territory?.name || properties.mapName
+        const countryId = countryIdsByMapKey[mapKey] ?? country?.id ?? null
+        const countrySlug = countrySlugsByMapKey[mapKey] ?? country?.slug ?? null
+        const coatOfArmsUrl = regionCoatUrlsByMapKey[mapKey] ?? null
+        const countryImageUrl = countryImageUrlsByMapKey[mapKey] ?? null
+        const nextSelection: MapSelection = {
+          mapKey,
+          regionName,
+          countryName: country?.name || territory?.name || properties.mapName,
+          regionId,
+          countryId,
+          countrySlug,
+          coatOfArmsUrl,
+          countryImageUrl,
+          regionHref: regionId ? `/game/regiao/${regionId}` : null,
+          countryHref: countrySlug ? `/game/pais/${countrySlug}` : countryId ? `/game/pais/${countryId}` : null,
+        }
 
         setSelectedMapKey(mapKey)
         onRegionClick?.(
           regionName,
-          country?.name || territory?.name || properties.mapName,
-          null,
+          nextSelection.countryName,
+          coatOfArmsUrl,
           regionId,
+          nextSelection,
         )
       },
     })
@@ -247,15 +308,13 @@ export default function DynamicMap({
 
   return (
     <div className="relative h-full w-full bg-[#0b4f71]">
-      
-      {/* ✅ BARRA SUPERIOR: Ajustada para não bater no botão voltar */}
-      <div className="absolute left-[120px] right-3 top-4 z-[1000] flex items-center gap-2 rounded-lg border border-white/15 bg-[#07131dcc] p-2 shadow-lg backdrop-blur max-w-sm md:max-w-md">
+      <div className="absolute left-[120px] right-3 top-4 z-[1000] flex max-w-md flex-wrap items-center gap-2 rounded-lg border border-white/15 bg-[#07131dcc] p-2 shadow-lg backdrop-blur">
         <div className="flex min-w-[120px] flex-1 items-center gap-2 rounded-md border border-white/10 bg-black/20 px-2">
           <span className="text-white/40">⌕</span>
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Filtrar por país..."
+            placeholder="Filtrar por país ou código..."
             className="w-full bg-transparent py-1.5 text-xs text-white outline-none placeholder:text-white/35"
             aria-label="Filtrar países"
           />
@@ -270,9 +329,8 @@ export default function DynamicMap({
             </button>
           )}
         </div>
-        
-        <span className="px-1 text-[10px] text-white/50 font-mono tracking-widest border-l border-white/15 shrink-0">
-          {filterActive ? `${filteredCodes.length}/${centralFeatures.length}` : centralFeatures.length}
+        <span className="border-l border-white/15 pl-2 text-[10px] text-white/50">
+          {filterActive ? `${filteredCodes.length}/${centralFeatures.length}` : centralFeatures.length} entidades
         </span>
       </div>
 
@@ -286,14 +344,13 @@ export default function DynamicMap({
         style={{ height: '100%', width: '100%', background: '#0b4f71' }}
       >
         <GeoJSON
-          key={`${mapData.features.length}-${Object.keys(countryVisuals).length}-${Object.keys(regionNamesByMapKey).length}-${normalizedSearch}`}
+          key={`${mapData.features.length}-${normalizedSearch}-${Object.keys(countryVisuals).length}-${Object.keys(regionNamesByMapKey).length}`}
           data={mapData}
           onEachFeature={onEachFeature}
           style={(feature) => {
             const properties = (feature?.properties ?? {}) as NormalizedProperties
-            const mapKey = properties.naturalEarthKey
+            const mapKey = makeMapKey(properties)
             const country = findCountryVisual(properties, countryVisuals) || territoryVisualsByMapKey[mapKey]
-            
             const isVisible = (!filterActive || filteredCodes.includes(properties.mapCode))
               && (!externalFilterActive || externalFilterCodes.has(properties.mapCode))
 

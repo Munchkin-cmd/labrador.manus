@@ -10,7 +10,7 @@ import {
   Landmark as GovIcon, Globe2, Sword
 } from 'lucide-react'
 
-// Mapeamento dos 12 Eixos com as SUAS categorias exatas
+// Mapeamento dos 12 Eixos
 const IDEOLOGY_AXES = [
   { key: 'structure', category: 'Estrutura', left: 'Federal', right: 'Unitário', leftIcon: Landmark, rightIcon: Building2 },
   { key: 'representation', category: 'Representação', left: 'Democracia', right: 'Autocracia', leftIcon: Scale, rightIcon: Crown },
@@ -30,7 +30,6 @@ export default function IdeologyPage() {
   const { country } = useAuthStore()
   const [ideology, setIdeology] = useState<Record<string, number> | null>(null)
   
-  // ✅ Estado para armazenar os dados reais do país (para os 4 cards)
   const [countryData, setCountryData] = useState<any>(null)
   
   const [loading, setLoading] = useState(true)
@@ -41,10 +40,10 @@ export default function IdeologyPage() {
       if (!country?.id) return
 
       try {
-        // Puxa a ideologia E as colunas de políticas do país
+        // ✅ CORREÇÃO: Trocado 'systems' por 'regime' e 'state_structure'
         const { data, error } = await supabase
           .from('countries')
-          .select('ideology, systems, social_policies, domestic_policy, war_policy')
+          .select('ideology, regime, state_structure, social_policies, domestic_policy, war_policy')
           .eq('id', country.id)
           .single()
 
@@ -75,6 +74,7 @@ export default function IdeologyPage() {
       <div className="flex flex-col items-center justify-center h-[60vh] text-white/50">
         <Compass size={64} className="mb-4 opacity-20" />
         <p>Não foi possível carregar o perfil ideológico.</p>
+        <p className="text-red-400 text-xs mt-2">{error}</p>
       </div>
     )
   }
@@ -108,7 +108,6 @@ export default function IdeologyPage() {
         {IDEOLOGY_AXES.map((axis) => {
           const value = ideology[axis.key] || 0
           
-          // Lógica da barra (posição de 0 a 100%)
           const percentage = ((value + 100) / 200) * 100
 
           const LeftIcon = axis.leftIcon
@@ -117,7 +116,6 @@ export default function IdeologyPage() {
           return (
             <div key={axis.key} className="flex flex-col gap-2">
               
-              {/* ✅ Categoria Exata definida por você */}
               <div className="flex justify-start mb-1">
                 <span className="text-[9px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full uppercase tracking-wider">
                   {axis.category}
@@ -135,7 +133,6 @@ export default function IdeologyPage() {
                 </div>
               </div>
 
-              {/* Barra de Gradiente com Indicador */}
               <div className="relative h-3 w-full bg-surface-input rounded-full border border-white/5 overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-r from-blue-500 via-purple-500 to-red-500 opacity-80" />
                 <div 
@@ -144,7 +141,6 @@ export default function IdeologyPage() {
                 />
               </div>
 
-              {/* Valor Numérico */}
               <div className="text-center mt-1">
                 <span className={`text-xs font-bold font-mono px-2 py-0.5 rounded-md ${
                   value < 0 ? 'text-blue-400 bg-blue-500/10' : 
@@ -173,17 +169,20 @@ export default function IdeologyPage() {
         </p>
       </div>
 
-      {/* ✅ 4 CARDS DE RESUMO DO GOVERNO (Agora dinâmicos, puxando do Banco) */}
+      {/* 4 CARDS DE RESUMO DO GOVERNO */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-2">
         
-        {/* 1. Sistema */}
+        {/* ✅ 1. Regime / Estrutura */}
         <div className="bg-[#0a0f18] border border-surface-border rounded-xl p-4 shadow-lg flex flex-col gap-2">
           <div className="flex items-center gap-2 text-white/50 mb-1">
             <GovIcon size={16} className="text-blue-400" />
             <span className="text-[10px] font-bold uppercase tracking-widest">Sistema</span>
           </div>
           <p className="text-lg font-black uppercase tracking-wider text-blue-400">
-            {countryData?.systems || 'Não definido'}
+            {countryData?.regime || 'Não definido'}
+          </p>
+          <p className="text-[10px] text-white/40 font-mono uppercase">
+            {countryData?.state_structure || 'Sem estrutura'}
           </p>
         </div>
 

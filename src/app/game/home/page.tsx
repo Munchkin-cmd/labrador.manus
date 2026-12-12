@@ -14,7 +14,7 @@ import GlobalChat from '@/components/home/GlobalChat'
 import TrustBar from '@/components/home/TrustBar'
 import { useRouter } from 'next/navigation'
 import { 
-  ShieldAlert, Handshake, Ban, Swords, ArrowRight, MapPin, 
+  Swords, ArrowRight, MapPin, 
   Bell, CheckCircle2, Check, X, BellRing, Settings // ✅ Importação do Settings
 } from 'lucide-react'
 
@@ -33,12 +33,6 @@ const TYPE_CONFIG: Record<string, { emoji: string; color: string }> = {
   message:   { emoji: '✉️', color: 'border-blue-400/30 bg-blue-400/10 text-blue-300' },
 }
 
-type CountryInfo = {
-  id: number
-  name: string
-  flag_emoji: string
-  slug: string | null
-}
 
 export default function HomePage() {
   const { user } = useAuthStore()
@@ -50,11 +44,6 @@ export default function HomePage() {
   
   const { notifications, markRead, markAllRead, handleProposalAction, loading: loadingBriefing } = useBriefing()
 
-  const [allies, setAllies] = useState<CountryInfo[]>([])
-  const [sanctionsApplied, setSanctionsApplied] = useState<CountryInfo[]>([])
-  const [sanctionsReceived, setSanctionsReceived] = useState<CountryInfo[]>([])
-  const [loadingDiplomacy, setLoadingDiplomacy] = useState(true)
-
   const [showBriefingModal, setShowBriefingModal] = useState(false)
   const [processingId, setProcessingId] = useState<string | null>(null)
 
@@ -63,56 +52,6 @@ export default function HomePage() {
   useEffect(() => {
     if (!user) router.replace('/auth/login')
   }, [user, router])
-
-  const fetchDiplomacy = useCallback(async () => {
-    if (!country?.id) return
-    const currentId = country.id
-
-    try {
-      const { data: diploData } = await supabase
-        .from('diplomacy')
-        .select(`
-          country_a_id, country_b_id, status, relation_score, sanctions_active,
-          country_a:countries!diplomacy_country_a_id_fkey(id, name, flag_emoji, slug),
-          country_b:countries!diplomacy_country_b_id_fkey(id, name, flag_emoji, slug)
-        `)
-        .or(`country_a_id.eq.${currentId},country_b_id.eq.${currentId}`)
-
-      if (diploData && diploData.length > 0) {
-        const alliedList: CountryInfo[] = []
-        const appliedSanctions: CountryInfo[] = []
-        const receivedSanctions: CountryInfo[] = []
-
-        diploData.forEach((rel: any) => {
-          const isCountryA = Number(rel.country_a_id) === Number(currentId)
-          const otherCountry = isCountryA ? rel.country_b : rel.country_a
-          if (!otherCountry) return
-
-          const status = (rel.status || '').toLowerCase()
-          const isAlly = status === 'ally' || status === 'aliado' || status === 'alliance' || rel.relation_score >= 80
-          
-          if (isAlly) alliedList.push(otherCountry)
-
-          if (rel.sanctions_active) {
-            if (isCountryA) appliedSanctions.push(otherCountry)
-            else receivedSanctions.push(otherCountry)
-          }
-        })
-
-        setAllies(alliedList)
-        setSanctionsApplied(appliedSanctions)
-        setSanctionsReceived(receivedSanctions)
-      }
-    } catch (err) {
-      console.error('Erro ao buscar diplomacia:', err)
-    } finally {
-      setLoadingDiplomacy(false)
-    }
-  }, [country?.id])
-
-  useEffect(() => {
-    fetchDiplomacy()
-  }, [fetchDiplomacy])
 
   const handleAction = async (e: React.MouseEvent, notification: any, action: 'accept' | 'reject') => {
     e.stopPropagation()
@@ -357,75 +296,6 @@ export default function HomePage() {
                 ))}
               </div>
             )}
-          </div>
-        </div>
-
-        <Divider />
-
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2 mb-2 pl-1">
-            <div className="w-1 h-3 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
-            <p className="text-[10px] font-bold tracking-widest text-white uppercase font-mono">Situação Diplomática</p>
-          </div>
-
-          <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="flex flex-col">
-              <p className="text-white/50 text-[10px] font-mono uppercase tracking-widest mb-2 flex items-center gap-1.5 border-b border-white/10 pb-1">
-                <Handshake size={12} className="text-green-400" /> Aliados
-              </p>
-              {loadingDiplomacy ? (
-                <div className="h-10 animate-pulse bg-white/5 rounded" />
-              ) : allies.length === 0 ? (
-                <p className="text-white/30 text-[10px] font-mono italic mt-1">Nenhum aliado.</p>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {allies.map((ally) => (
-                    <Link key={ally.id} href={`/game/pais/${ally.slug || ally.id}`} className="flex items-center gap-1.5 bg-surface-input border border-surface-border hover:border-green-500/50 hover:bg-green-500/10 rounded px-2 py-1 transition-colors group">
-                      <span className="text-sm">{ally.flag_emoji || '🌐'}</span>
-                      <span className="text-white/80 group-hover:text-green-400 text-[10px] font-bold uppercase truncate max-w-[80px]">{ally.name}</span>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col">
-              <p className="text-white/50 text-[10px] font-mono uppercase tracking-widest mb-2 flex items-center gap-1.5 border-b border-white/10 pb-1">
-                <ShieldAlert size={12} className="text-red-400" /> Sancionado Por
-              </p>
-              {loadingDiplomacy ? (
-                <div className="h-10 animate-pulse bg-white/5 rounded" />
-              ) : sanctionsReceived.length === 0 ? (
-                <p className="text-white/30 text-[10px] font-mono italic mt-1">Nenhuma sanção.</p>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {sanctionsReceived.map((c) => (
-                    <Link key={c.id} href={`/game/pais/${c.slug || c.id}`} className="flex items-center gap-1.5 bg-red-500/10 border border-red-500/20 hover:border-red-500/50 hover:bg-red-500/20 rounded px-2 py-1 transition-colors group">
-                      <span className="text-sm">{c.flag_emoji || '🌐'}</span>
-                      <span className="text-red-400 text-[10px] font-bold uppercase truncate max-w-[80px]">{c.name}</span>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col">
-              <p className="text-white/50 text-[10px] font-mono uppercase tracking-widest mb-2 flex items-center gap-1.5 border-b border-white/10 pb-1">
-                <Ban size={12} className="text-yellow-400" /> Você Sancionou
-              </p>
-              {loadingDiplomacy ? (
-                <div className="h-10 animate-pulse bg-white/5 rounded" />
-              ) : sanctionsApplied.length === 0 ? (
-                <p className="text-white/30 text-[10px] font-mono italic mt-1">Nenhuma sanção aplicada.</p>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {sanctionsApplied.map((c) => (
-                    <Link key={c.id} href={`/game/pais/${c.slug || c.id}`} className="flex items-center gap-1.5 bg-yellow-500/10 border border-yellow-500/20 hover:border-yellow-500/50 hover:bg-yellow-500/20 rounded px-2 py-1 transition-colors group">
-                      <span className="text-sm">{c.flag_emoji || '🌐'}</span>
-                      <span className="text-yellow-400 text-[10px] font-bold uppercase truncate max-w-[80px]">{c.name}</span>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
         </div>
 
