@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { useCountry } from '@/hooks/useCountry'
 import { useAuthStore } from '@/store/authStore'
 import { supabase } from '@/lib/supabase/client'
-import { formatMoney, formatNumber } from '@/utils/format'
 import { useParliament, LawCatalog } from '@/hooks/useParliament'
 
 import {
@@ -49,11 +48,6 @@ export default function ParliamentPage() {
   const [activeWars, setActiveWars] = useState<any[]>([])
   const [hasSanctions, setHasSanctions] = useState(false)
 
-  const [buildingCatalog, setBuildingCatalog] = useState<any[]>([])
-  const [regionBuildings, setRegionBuildings] = useState<any[]>([])
-  const [buildingPreview, setBuildingPreview] = useState<any>(null)
-  const [loadingPreview, setLoadingPreview] = useState(false)
-
   const [timeLeft, setTimeLeft] = useState('')
   const electionTriggeredRef = useRef(false)
 
@@ -75,70 +69,20 @@ export default function ParliamentPage() {
     async function fetchAuxData() {
       if (!country?.id || !showLawModal) return
       
-      const [regionsRes, countriesRes, warsRes, diploRes, catRes] = await Promise.all([
+      const [regionsRes, countriesRes, warsRes, diploRes] = await Promise.all([
         supabase.from('regions').select('id, name').eq('country_id', country.id),
         supabase.from('countries').select('id, name').neq('id', country.id),
         supabase.from('wars').select('id, status, attacker:countries!wars_attacker_id_fkey(name), defender:countries!wars_defender_id_fkey(name)').eq('status', 'active'),
         supabase.from('diplomacy').select('id').or(`country_a_id.eq.${country.id},country_b_id.eq.${country.id}`).eq('sanctions_active', true),
-        supabase.from('building_catalog').select('*')
       ])
       
       setMyRegions(regionsRes.data || [])
       setAllCountries(countriesRes.data || [])
       setActiveWars(warsRes.data || [])
       setHasSanctions((diploRes.data?.length || 0) > 0)
-      setBuildingCatalog(catRes.data || [])
     }
     fetchAuxData()
   }, [showLawModal, country?.id])
-
-  useEffect(() => {
-    async function fetchRegionBuildings() {
-      if (!lawTarget.regionId) {
-        setRegionBuildings([])
-        return
-      }
-      const { data } = await supabase
-        .from('buildings')
-        .select('building_type, quantity')
-        .eq('region_id', lawTarget.regionId)
-      setRegionBuildings(data || [])
-    }
-    fetchRegionBuildings()
-  }, [lawTarget.regionId])
-
-  // ✅ BUSCA O PREVIEW (AGORA O BANCO RETORNA TUDO, NÃO PRECISA DO BASE)
-  useEffect(() => {
-    async function fetchPreview() {
-      if (!country?.id || !lawTarget.regionId || !lawTarget.buildingType) {
-        setBuildingPreview(null);
-        return;
-      }
-      
-      setLoadingPreview(true);
-      const qty = Number(lawTarget.quantity) || 1;
-      
-      const { data, error } = await supabase.rpc('get_building_cost_preview', {
-        p_country_id: country.id,
-        p_region_id: lawTarget.regionId,
-        p_building_type: lawTarget.buildingType,
-        p_quantity: qty
-      });
-
-      const result = data as unknown as { success: boolean; [key: string]: any };
-
-      if (!error && result?.success) {
-        setBuildingPreview(result);
-      } else {
-        setBuildingPreview(null);
-      }
-      setLoadingPreview(false);
-    }
-    
-    if (showLawModal && selectedLaw?.id === 18) {
-      fetchPreview();
-    }
-  }, [lawTarget.regionId, lawTarget.buildingType, lawTarget.quantity, country?.id, showLawModal, selectedLaw]);
 
   useEffect(() => {
     async function fetchEnemyRegions() {
@@ -159,21 +103,15 @@ export default function ParliamentPage() {
     }
   }, [parliament])
 
-  // Buscar Histórico de Leis
   useEffect(() => {
     async function fetchLawsHistory() {
       if (!country?.id || !showLawsHistoryModal) return
       setLoadingLawsHistory(true)
       
-      const { data: lawsData, error } = await supabase
-        .from('laws')
-        .select(`
+      const { data: lawsData, error } = await supabase.from('laws').select(`
           id, status, forced_approval, votes_for, votes_against, created_at,
           law_catalog:law_catalog_id(name)
-        `)
-        .eq('country_id', country.id)
-        .order('created_at', { ascending: false })
-        .limit(30)
+        `).eq('country_id', country.id).order('created_at', { ascending: false }).limit(30)
 
       if (error) console.error('Erro ao carregar histórico:', error)
       setLawsHistory(lawsData || [])
@@ -182,17 +120,11 @@ export default function ParliamentPage() {
     fetchLawsHistory()
   }, [showLawsHistoryModal, country?.id])
 
-  // Buscar Histórico de Eleições
   useEffect(() => {
     async function fetchHistory() {
       if (!country?.id || !showHistoryModal) return
       setLoadingHistory(true)
-      const { data, error } = await supabase
-        .from('parliament_elections')
-        .select('*')
-        .eq('country_id', country.id)
-        .order('held_at', { ascending: false })
-        .limit(30)
+      const { data, error } = await supabase.from('parliament_elections').select('*').eq('country_id', country.id).order('held_at', { ascending: false }).limit(30)
       if (error) console.error('Erro ao carregar histórico:', error)
       setElections(data || [])
       setLoadingHistory(false)
@@ -280,8 +212,9 @@ export default function ParliamentPage() {
     setProposingLawId(null)
   }
 
+  // Remove apenas as leis antigas de construção e demolição.
   const filteredCatalog = catalog.filter(law => {
-    if (law.id === 9 && !hasSanctions) return false
+    if ([18, 19].includes(law.id)) return false
     return true
   })
 
@@ -343,7 +276,7 @@ export default function ParliamentPage() {
         </div>
       </div>
 
-      {/* ✅ TÍTULO PADRONIZADO E BOTÃO NO TOPO */}
+      {/* TÍTULO E BOTÃO */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
         <div className="flex items-center gap-2">
           <div className="w-1 h-6 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
@@ -372,7 +305,7 @@ export default function ParliamentPage() {
         </div>
       </div>
 
-      {/* ASSENTOS VISUAIS */}
+      {/* ASSENTOS */}
       <div className="bg-surface-card border border-surface-border rounded-xl p-6 shadow-lg">
         <h2 className="text-xs font-bold text-white/50 uppercase tracking-widest mb-4 flex items-center gap-2">
           <Users size={16} /> Composição da Casa ({totalSeats} assentos)
@@ -426,7 +359,6 @@ export default function ParliamentPage() {
           </div>
         </div>
         
-        {/* ✅ TIRADO O "TIPO: TRUST" */}
         <div className="mt-4 flex justify-between items-center text-[10px] text-white/40 font-mono">
           <div className="flex items-center gap-4">
             <button onClick={() => setShowHistoryModal(true)} className="hover:text-primary transition-colors flex items-center gap-1.5">
@@ -620,286 +552,9 @@ export default function ParliamentPage() {
                     </div>
                   )}
 
-                  {/* CONSTRUIR (18) */}
-                  {selectedLaw.id === 18 && (
-                    <div className="flex flex-col gap-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div className="sm:col-span-3">
-                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região de Construção</label>
-                          <select className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" onChange={e => setLawTarget({ ...lawTarget, regionId: e.target.value, buildingType: '' })}>
-                            <option value="">Selecione a região...</option>
-                            {myRegions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-                          </select>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Edifício</label>
-                          <select disabled={!lawTarget.regionId} className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50" onChange={e => setLawTarget({ ...lawTarget, buildingType: e.target.value })}>
-                            <option value="">Selecione o edifício...</option>
-                            {buildingCatalog.map(b => (
-                              <option key={b.type} value={b.type}>{b.name}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Qtd.</label>
-                          <input 
-                            type="number" min={1} placeholder="1" 
-                            className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
-                            onChange={e => setLawTarget({ ...lawTarget, quantity: Number(e.target.value) })}
-                          />
-                        </div>
-                      </div>
-
-                      {loadingPreview ? (
-                        <div className="flex justify-center py-6"><Loader2 size={24} className="animate-spin text-primary" /></div>
-                      ) : buildingPreview && (
-                        <div className="bg-black/40 border border-white/10 rounded-xl p-4 flex flex-col md:flex-row gap-4 mt-2">
-                          {buildingPreview.image_url && (
-                            <div className="w-full md:w-1/3 h-32 rounded-lg overflow-hidden shrink-0 bg-black/50 border border-white/5">
-                              <img src={buildingPreview.image_url} alt={buildingPreview.name} className="w-full h-full object-cover" />
-                            </div>
-                          )}
-                          <div className="flex flex-col flex-1">
-                            <h4 className="text-white font-bold text-lg mb-1">{buildingPreview.name}</h4>
-                            <div className="text-[10px] text-primary/80 font-mono uppercase tracking-wider mb-3">
-                              {buildingPreview.category} • Já construídos: {buildingPreview.existing_qty}
-                            </div>
-                            
-                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs font-mono">
-                              {buildingPreview.cost_money > 0 && (
-                                <div className="flex justify-between text-white/60 col-span-2 sm:col-span-1">
-                                  <span>Dinheiro:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatMoney(buildingPreview.cost_money)}</span>
-                                        <span className="text-green-400 font-bold">{formatMoney(buildingPreview.final_money)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatMoney(buildingPreview.cost_money)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_gold > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Ouro:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_gold)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_gold)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_gold)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_food > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Comida:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_food)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_food)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_food)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_water > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Água:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_water)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_water)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_water)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_wood > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Madeira:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_wood)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_wood)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_wood)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_steel > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Aço:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_steel)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_steel)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_steel)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_iron > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Ferro:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_iron)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_iron)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_iron)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_coal > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Carvão:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_coal)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_coal)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_coal)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_oil > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Petróleo:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_oil)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_oil)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_oil)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_concrete > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Concreto:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_concrete)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_concrete)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_concrete)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                              {buildingPreview.cost_uranium > 0 && (
-                                <div className="flex justify-between text-white/60">
-                                  <span>Urânio:</span>
-                                  <span className="flex items-center gap-1">
-                                    {buildingPreview.multiplier > 1 ? (
-                                      <>
-                                        <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_uranium)}</span>
-                                        <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_uranium)}</span>
-                                      </>
-                                    ) : (
-                                      <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_uranium)}</span>
-                                    )}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* ✅ INFORMAÇÕES DE PRODUÇÃO E MANUTENÇÃO */}
-                            <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-2 gap-2 text-[10px] font-mono text-white/50">
-                              {buildingPreview.produces && buildingPreview.produces_qty > 0 && (
-                                <div className="col-span-2 text-blue-400">
-                                  Produz: {buildingPreview.produces_qty}x {buildingPreview.produces}
-                                </div>
-                              )}
-                              {buildingPreview.profit_money > 0 && (
-                                <div className="text-green-400">
-                                  Lucro: {formatMoney(buildingPreview.profit_money)}/turno
-                                </div>
-                              )}
-                              {buildingPreview.maint_money > 0 && (
-                                <div className="text-red-400">
-                                  Manut.: {formatMoney(buildingPreview.maint_money)}/turno
-                                </div>
-                              )}
-                              {buildingPreview.pollution_add > 0 && (
-                                <div className="text-orange-400 col-span-2">
-                                  Poluição Adicionada: +{buildingPreview.pollution_add}
-                                </div>
-                              )}
-                              {buildingPreview.pollution_reduce > 0 && (
-                                <div className="text-emerald-400 col-span-2">
-                                  Poluição Reduzida: -{buildingPreview.pollution_reduce}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* DEMOLIR (19) */}
-                  {selectedLaw.id === 19 && (
-                    <div className="flex flex-col gap-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <div className="sm:col-span-3">
-                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região de Demolição</label>
-                          <select className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" onChange={e => setLawTarget({ ...lawTarget, regionId: e.target.value, buildingType: '' })}>
-                            <option value="">Selecione a região...</option>
-                            {myRegions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-                          </select>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Edifício a Demolir</label>
-                          <select disabled={!lawTarget.regionId} className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50" onChange={e => setLawTarget({ ...lawTarget, buildingType: e.target.value })}>
-                            <option value="">Selecione o edifício...</option>
-                            {regionBuildings.map(b => (
-                              <option key={b.building_type} value={b.building_type}>{buildingCatalog.find(c => c.type === b.building_type)?.name || b.building_type} (Qtd: {b.quantity})</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Qtd.</label>
-                          <input 
-                            type="number" min={1} placeholder="1" 
-                            className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
-                            onChange={e => setLawTarget({ ...lawTarget, quantity: Number(e.target.value) })}
-                          />
-                        </div>
-                      </div>
-                      <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-xs text-red-400 mt-2">
-                        <p className="font-bold mb-1 flex items-center gap-1"><Info size={14}/> Aviso</p>
-                        <p>Atenção: Ao demolir um edifício, <strong>nenhum recurso será reembolsado</strong>. A estrutura será completamente destruída.</p>
-                      </div>
+                  {selectedLaw.id === 16 && (
+                    <div className="rounded-lg border border-yellow-500/20 bg-yellow-500/10 p-3 text-sm text-yellow-300">
+                      A máquina de imprimir adicionará exatamente <strong>50.000</strong> à economia e aumentará a inflação em <strong>5 pontos percentuais</strong>.
                     </div>
                   )}
 

@@ -84,12 +84,7 @@ export function useEco() {
         supabase.from('buildings').select('*').eq('country_id', countryId).limit(10000),
         supabase.from('military_production').select('*').eq('country_id', countryId).eq('is_delivered', false).order('finished_at'),
         supabase.from('equipment_catalog').select('*'),
-        // ✅ CORREÇÃO: Adicionado o p_force: false para o Supabase não dar erro 400
-        supabase.rpc('process_country_economy', { 
-          p_country_id: countryId, 
-          p_force: false, 
-          p_preview: true 
-        })
+        supabase.rpc('process_country_economy', { p_country_id: countryId, p_force: false, p_preview: true })
       ])
 
       if (eRes.error) throw eRes.error
@@ -100,7 +95,6 @@ export function useEco() {
       if (prodRes.error) throw prodRes.error
       if (eqCatRes.error) throw eqCatRes.error
       
-      // ✅ TRAVA: Se a RPC falhar, nós avisamos o React para parar o loading
       if (rpcRes.error) throw new Error(rpcRes.error.message)
       if (!rpcRes.data) throw new Error('A RPC de economia não retornou dados.')
 
@@ -153,7 +147,24 @@ export function useEco() {
     return () => clearInterval(interval)
   }, [countryId, fetchAll])
 
-  async function build(regionId: string, buildingType: string, quantity: number = 1): Promise<RpcResult> {
+  const getBuildingPreview = useCallback(async (regionId: string, buildingType: string, quantity: number): Promise<any> => {
+    if (!countryId) return null
+    try {
+      const { data, error } = await supabase.rpc('get_building_cost_preview', {
+        p_country_id: countryId,
+        p_region_id: regionId,
+        p_building_type: buildingType,
+        p_quantity: quantity
+      })
+      if (error) throw error
+      return data
+    } catch (err) {
+      console.error('Erro ao buscar preview:', err)
+      return null
+    }
+  }, [countryId])
+
+  async function buildBuilding(regionId: string, buildingType: string, quantity: number = 1): Promise<RpcResult> {
     if (!countryId) return { success: false, error: 'País não encontrado' }
 
     try {
@@ -176,6 +187,30 @@ export function useEco() {
       lastLoadedIdRef.current = null
       await fetchAll(true, true)
       return (data as RpcResult) ?? { success: false, error: 'Erro desconhecido' }
+    } catch (err: any) {
+      return { success: false, error: err.message }
+    }
+  }
+
+  async function demolishBuilding(regionId: string, buildingType: string, quantity: number = 1): Promise<RpcResult> {
+    if (!countryId) return { success: false, error: 'País não encontrado' }
+
+    try {
+      const currentB = buildings.find(b => b.region_id === regionId && b.building_type === buildingType)
+      if (!currentB) return { success: false, error: 'Prédio não encontrado.' }
+      if (currentB.quantity < quantity) return { success: false, error: 'Você não tem essa quantidade para demolir.' }
+
+      if (currentB.quantity === quantity) {
+        const { error } = await supabase.from('buildings').delete().eq('id', currentB.id)
+        if (error) throw error
+      } else {
+        const { error } = await supabase.from('buildings').update({ quantity: currentB.quantity - quantity }).eq('id', currentB.id)
+        if (error) throw error
+      }
+
+      lastLoadedIdRef.current = null
+      await fetchAll(true, true)
+      return { success: true }
     } catch (err: any) {
       return { success: false, error: err.message }
     }
@@ -208,6 +243,6 @@ export function useEco() {
 
   return {
     economy, regions, buildings, catalog, countryData, militaryProduction, equipmentCatalog, economyRpc,
-    loading, error, build, produceEquipment, refetch,
+    loading, error, buildBuilding, demolishBuilding, produceEquipment, getBuildingPreview, refetch,
   }
 }
