@@ -48,7 +48,6 @@ export default function PaisPage() {
   const [buildingsCount, setBuildingsCount] = useState<Record<string, number>>({})
   
   const [totalPop, setTotalPop] = useState(0)
-  const [totalPollution, setTotalPollution] = useState(0)
 
   const [allies, setAllies] = useState<CountryInfo[]>([])
   const [enemies, setEnemies] = useState<CountryInfo[]>([])
@@ -62,7 +61,6 @@ export default function PaisPage() {
   const [isFightingAgainst, setIsFightingAgainst] = useState(false)
 
   const [bannerIndex, setBannerIndex] = useState(0)
-  // ✅ CORREÇÃO: Tipagem explícita de string[] para o bannerImages
   const bannerImages: string[] = country?.banner_urls || []
   const hasBanner = bannerImages.length > 0
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
@@ -99,9 +97,7 @@ export default function PaisPage() {
 
       if (user?.id && myCountry?.id) {
         await supabase.from('users').update({ last_login: new Date().toISOString() }).eq('user_id', user.id)
-        if (Number(slug) !== myCountry.id) {
-          await supabase.rpc('increment_country_visits', { p_country_id: Number(slug) })
-        }
+        // ✅ Removida a chamada de incrementar visitas
       }
 
       let query = supabase.from('countries').select('*')
@@ -131,10 +127,7 @@ export default function PaisPage() {
         setRegions(regionsData)
         
         const popSum = regionsData.reduce((acc: number, r: any) => acc + (r.population || 0), 0)
-        const polSum = regionsData.reduce((acc: number, r: any) => acc + (r.pollution || 0), 0)
-        
         setTotalPop(popSum)
-        setTotalPollution(polSum)
 
         const regionIds = regionsData.map((r: any) => r.id)
         if (regionIds.length > 0) {
@@ -321,7 +314,6 @@ export default function PaisPage() {
 
   const hasEmbassy = relation?.has_embassy === true
   const countryGov = country.governability ?? 0
-  const totalInfra = Object.values(buildingsCount).reduce((a, b) => a + b, 0) * 10
   const totalBuildings = Object.values(buildingsCount).reduce((a, b) => a + b, 0)
   
   const lastLogin = userProfile?.last_login ? new Date(userProfile.last_login).getTime() : 0
@@ -403,7 +395,15 @@ export default function PaisPage() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-0">
           <ActionButton icon={<Mail size={16}/>} label="Mensagem" onClick={() => setShowMessageModal(true)} disabled={isMyCountry} />
           <ActionButton icon={<Landmark size={16}/>} label={hasEmbassy ? "Destruir Embaixada" : "Construir Embaixada"} onClick={handleEmbassy} disabled={isMyCountry} />
-          <ActionButton icon={<FileText size={16}/>} label="Projetos Nacionais" onClick={() => alert('Em breve!')} disabled={isMyCountry} />
+          
+          {/* ✅ BOTÃO ALTERADO PARA POLÍTICAS */}
+          {isMyCountry ? (
+            <ActionButton icon={<FileText size={16}/>} label="Políticas" disabled />
+          ) : (
+            <Link href={`/game/politica/${country.id}`} className="contents">
+              <ActionButton icon={<FileText size={16}/>} label="Políticas" />
+            </Link>
+          )}
           
           {isMyCountry ? (
             <ActionButton icon={<ArrowRightLeft size={16}/>} label="Oferta Comercial" disabled />
@@ -464,7 +464,7 @@ export default function PaisPage() {
             <div className="bg-surface-card border border-surface-border rounded-lg overflow-hidden shadow-lg">
               <div className="bg-[#1e3a8a] px-4 py-2 flex items-center justify-center gap-2"><Flag size={16} className="text-white" /><h2 className="text-white font-bold text-sm uppercase tracking-widest">Relações Internacionais</h2></div>
               <div className="flex flex-col">
-                <TableRow label="Visitas à Página" value={country.visits_count ?? 0} />
+                {/* ✅ REMOVIDO VISITAS A PÁGINA */}
                 <TableRow label="Recomendação" value={
                   <button onClick={handleRecommend} disabled={isMyCountry} className={`flex items-center gap-1 ${hasRecommended ? 'text-blue-400' : 'text-white/60 hover:text-white disabled:opacity-50'}`}>
                     <ThumbsUp size={14} fill={hasRecommended ? 'currentColor' : 'none'} /> {country.recommendations_count ?? 0}
@@ -564,7 +564,7 @@ export default function PaisPage() {
                             <Link href={`/game/regiao/${r.id}`} className="text-blue-400 font-bold text-sm hover:underline block mb-1">{r.name}</Link>
                             <p className="text-white/70 text-[10px] font-mono">Habitantes: {formatNumber(r.population || 0)}</p>
                             <p className="text-white/70 text-[10px] font-mono">Poluição: {formatNumber(r.pollution || 0)}</p>
-                            <p className="text-white/70 text-[10px] font-mono">IDH: {Number(r.idh || 0).toFixed(3)}</p>
+                            <p className="text-white/70 text-[10px] font-mono">IDH: {Number(r.hdi || 0).toFixed(3)}</p>
                             <p className="text-[10px] font-mono text-primary/80 uppercase mt-1 truncate" title={terrainString}>{terrainString}</p>
                           </div>
                           
@@ -660,7 +660,6 @@ export default function PaisPage() {
             <div className="overflow-y-auto custom-scrollbar flex-1 p-2">
               {bannerImages.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {/* ✅ CORREÇÃO DO TS(7006) AQUI */}
                   {bannerImages.map((url: string, i: number) => (
                     <div key={i} className="aspect-video bg-black/50 rounded-lg overflow-hidden border border-white/10">
                       <img src={url} alt={`Galeria ${i+1}`} className="w-full h-full object-cover hover:scale-105 transition-transform duration-500" />

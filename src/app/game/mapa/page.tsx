@@ -67,7 +67,6 @@ export default function MapaTestPage() {
   const [loading, setLoading] = useState(true)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
-  // ✅ ESTADOS DOS FILTROS
   const [filterBiome, setFilterBiome] = useState<string[]>([])
   const [filterRelief, setFilterRelief] = useState<string[]>([])
   const [filterCoast, setFilterCoast] = useState<string[]>([])
@@ -90,10 +89,10 @@ export default function MapaTestPage() {
       if (cError) console.error("Erro países:", cError)
       else setCountries((cData as any) ?? [])
 
+      // ✅ REMOVIDO O .not('map_key', 'is', null) para trazer todas as regiões
       const { data: rData, error: rError } = await supabase
         .from('regions')
         .select('id, country_id, map_key, name, coat_of_arms_source_url, biome, relief, is_coast')
-        .not('map_key', 'is', null)
       
       if (rError) console.error("Erro regiões:", rError)
       else setRegionMapInfo((rData as RegionMapInfo[]) ?? [])
@@ -134,7 +133,6 @@ export default function MapaTestPage() {
     fetchData()
   }, [myCountry?.id, user?.id])
 
-  // ✅ AGRUPAMENTO DE REGIÕES POR PAÍS
   const regionsByCountry = useMemo(() => {
     const map: Record<number, RegionMapInfo[]> = {}
     regionMapInfo.forEach(r => {
@@ -144,7 +142,7 @@ export default function MapaTestPage() {
     return map
   }, [regionMapInfo])
 
-  // ✅ LÓGICA DE FILTRAGEM
+  // ✅ LÓGICA DE FILTRO COM .trim()
   const filtered = useMemo(() => {
     return countries.filter(c => {
       const d = diplomacyMap[c.id]
@@ -153,12 +151,12 @@ export default function MapaTestPage() {
       if (search && !c.name.toLowerCase().includes(search.toLowerCase()) && !c.capital.toLowerCase().includes(search.toLowerCase())) return false
       
       if (filterBiome.length > 0) {
-        const hasBiome = cRegions.some(r => r.biome && filterBiome.includes(r.biome.toLowerCase()))
+        const hasBiome = cRegions.some(r => r.biome && filterBiome.includes(r.biome.toLowerCase().trim()))
         if (!hasBiome) return false
       }
 
       if (filterRelief.length > 0) {
-        const hasRelief = cRegions.some(r => r.relief && filterRelief.includes(r.relief.toLowerCase()))
+        const hasRelief = cRegions.some(r => r.relief && filterRelief.includes(r.relief.toLowerCase().trim()))
         if (!hasRelief) return false
       }
 
@@ -208,7 +206,6 @@ export default function MapaTestPage() {
     })
   }, [countries, search, filterBiome, filterRelief, filterCoast, filterStatus, filterRelation, filterIntl, diplomacyMap, regionsByCountry])
 
-  // ✅ Força a cor a ser encontrada
   const countryVisuals = useMemo(() => {
     const visuals: Record<string, { name: string; color: string | null }> = {}
     countries.forEach(country => {
@@ -451,17 +448,11 @@ export default function MapaTestPage() {
         />
       </div>
 
-      {/* ✅ CARD INFERIOR (Links Adicionados e Mais Próximo do Fundo) */}
       {(selected || selectedRegion !== 'Selecione uma região') && (
         <div className="fixed bottom-[54px] left-0 right-0 z-[1500] bg-[#111]/95 backdrop-blur-md border-t border-white/10 px-4 py-2 flex items-center justify-between shadow-[0_-10px_30px_rgba(0,0,0,0.5)]">
           
           <div className="flex items-center gap-4 overflow-hidden w-full">
-            
-            {/* Link do Estado (País) */}
-            <Link 
-              href={`/game/pais/${selected?.slug || selected?.id}`} 
-              className="flex items-center gap-3 hover:opacity-80 transition-opacity min-w-0 flex-1"
-            >
+            <Link href={`/game/pais/${selected?.slug || selected?.id}`} className="flex items-center gap-3 hover:opacity-80 transition-opacity min-w-0 flex-1">
               <div className="w-10 h-10 rounded-full border-2 border-white/20 bg-surface-input flex items-center justify-center overflow-hidden shrink-0">
                 {selectedUser?.flag_url ? (
                   <img src={selectedUser.flag_url} alt={selectedName} className="w-full h-full object-cover" />
@@ -475,9 +466,8 @@ export default function MapaTestPage() {
               </div>
             </Link>
 
-            <div className="w-px h-8 bg-white/10 shrink-0" /> {/* Linha divisória sutil */}
+            <div className="w-px h-8 bg-white/10 shrink-0" />
 
-            {/* Link da Região */}
             <div className="flex items-center gap-3 min-w-0 flex-1">
               <div className="w-10 h-10 rounded-full border-2 border-primary/50 bg-surface-input flex items-center justify-center overflow-hidden shrink-0">
                 {selectedRegionImage ? (
@@ -489,10 +479,7 @@ export default function MapaTestPage() {
               <div className="flex flex-col min-w-0">
                 <span className="text-[9px] font-bold uppercase tracking-widest text-blue-300">Região</span>
                 {selectedRegionId && selectedRegion !== 'Selecione uma região' ? (
-                  <Link 
-                    href={`/game/regiao/${selectedRegionId}`} 
-                    className="text-sm font-bold text-white truncate hover:text-primary transition-colors block"
-                  >
+                  <Link href={`/game/regiao/${selectedRegionId}`} className="text-sm font-bold text-white truncate hover:text-primary transition-colors block">
                     {selectedRegion}
                   </Link>
                 ) : (
@@ -502,10 +489,7 @@ export default function MapaTestPage() {
             </div>
           </div>
 
-          <button 
-            onClick={handleCloseCard}
-            className="ml-2 w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white transition-colors shrink-0"
-          >
+          <button onClick={handleCloseCard} className="ml-2 w-8 h-8 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-white/50 hover:text-white transition-colors shrink-0">
             <X size={16} />
           </button>
         </div>

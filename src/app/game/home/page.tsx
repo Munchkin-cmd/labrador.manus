@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useAuthStore } from '@/store/authStore'
 import { useCountry } from '@/hooks/useCountry'
@@ -15,10 +15,10 @@ import TrustBar from '@/components/home/TrustBar'
 import { useRouter } from 'next/navigation'
 import { 
   Swords, ArrowRight, MapPin, 
-  Bell, CheckCircle2, Check, X, BellRing, Settings // ✅ Importação do Settings
+  Bell, CheckCircle2, Check, X, BellRing, Settings
 } from 'lucide-react'
 
-// ✅ Configuração visual das notificações
+// ✅ Configuração visual das notificações (Incluindo Paz e Comércio)
 const TYPE_CONFIG: Record<string, { emoji: string; color: string }> = {
   war:      { emoji: '⚔️', color: 'border-red-500/30 bg-red-500/10 text-red-400' },
   alliance: { emoji: '🤝', color: 'border-green-500/30 bg-green-500/10 text-green-400' },
@@ -30,9 +30,10 @@ const TYPE_CONFIG: Record<string, { emoji: string; color: string }> = {
   law:      { emoji: '⚖️', color: 'border-yellow-500/30 bg-yellow-500/10 text-yellow-400' },
   sabotage: { emoji: '🕵️', color: 'border-red-400/30 bg-red-400/10 text-red-300' },
   diplomacy: { emoji: '📨', color: 'border-blue-400/30 bg-blue-400/10 text-blue-300' },
+  peace:     { emoji: '🕊️', color: 'border-green-400/30 bg-green-400/10 text-green-300' },
+  trade:     { emoji: '🤝', color: 'border-blue-400/30 bg-blue-400/10 text-blue-300' },
   message:   { emoji: '✉️', color: 'border-blue-400/30 bg-blue-400/10 text-blue-300' },
 }
-
 
 export default function HomePage() {
   const { user } = useAuthStore()
@@ -98,10 +99,12 @@ export default function HomePage() {
   const NotificationCard = ({ n, isCompact = false }: { n: any, isCompact?: boolean }) => {
     const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system
     const isRead = n.is_read
+    // ✅ INTERATIVO PARA DIPLOMACIA, PAZ E COMÉRCIO
+    const isInteractive = ['diplomacy', 'peace', 'trade'].includes(n.type)
 
     return (
       <div
-        onClick={() => !isRead && n.type !== 'diplomacy' && markRead(n.id)}
+        onClick={() => !isRead && !isInteractive && markRead(n.id)}
         className={`border rounded-xl p-4 transition-all duration-300 cursor-pointer ${
           isRead
             ? 'opacity-50 border-surface-border bg-surface-card grayscale-[40%]'
@@ -123,7 +126,7 @@ export default function HomePage() {
               {n.message}
             </p>
 
-            {n.type === 'diplomacy' && !isRead && !isCompact && (
+            {isInteractive && !isRead && !isCompact && (
               <div className="flex gap-3 mt-4 pt-3 border-t border-surface-border/50">
                 <button
                   onClick={(e) => handleAction(e, n, 'accept')}
@@ -143,7 +146,7 @@ export default function HomePage() {
             )}
           </div>
           
-          {!isRead && n.type !== 'diplomacy' && (
+          {!isRead && !isInteractive && (
             <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-2 animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]" />
           )}
           {isRead && (
@@ -159,11 +162,7 @@ export default function HomePage() {
       
       {/* BANNER FULL WIDTH */}
       <div className="relative w-full h-56 md:h-72">
-        <img 
-          src={bannerUrl} 
-          alt="Banner" 
-          className="w-full h-full object-cover" 
-        />
+        <img src={bannerUrl} alt="Banner" className="w-full h-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-transparent to-transparent opacity-90" />
       </div>
 
@@ -194,13 +193,9 @@ export default function HomePage() {
             </div>
 
             {country.motto ? (
-              <p className="text-sm font-bold italic text-blue-600 leading-snug">
-                "{country.motto}"
-              </p>
+              <p className="text-sm font-bold italic text-blue-600 leading-snug">"{country.motto}"</p>
             ) : (
-              <p className="text-sm font-bold italic text-slate-400 leading-snug">
-                Sem lema definido
-              </p>
+              <p className="text-sm font-bold italic text-slate-400 leading-snug">Sem lema definido</p>
             )}
           </div>
           
@@ -223,15 +218,12 @@ export default function HomePage() {
         </div>
 
         <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex flex-col gap-3">
-          <TrustBar 
-            trust={(country as any).governability ?? 50} 
-            label="Governabilidade" 
-            color="bg-green-500" 
-          />
+          <TrustBar trust={(country as any).governability ?? 50} label="Governabilidade" color="bg-green-500" />
         </div>
 
         <Divider />
 
+        {/* CARROSSEL DE ESTATÍSTICAS (Agora como faixa no mobile) */}
         {stats && !loadingWorld ? (
           <WorldStatsCarousel stats={stats} />
         ) : (
@@ -240,11 +232,7 @@ export default function HomePage() {
 
         <Divider />
 
-        {/* ✅ NOVO BOTÃO DE CONFIGURAÇÕES ADICIONADO AQUI */}
-        <Link 
-          href="/game/configuracoes" 
-          className="flex items-center justify-between bg-surface-card border border-surface-border hover:border-primary/50 hover:bg-white/5 transition-all rounded-lg p-4 shadow-lg group"
-        >
+        <Link href="/game/configuracoes" className="flex items-center justify-between bg-surface-card border border-surface-border hover:border-primary/50 hover:bg-white/5 transition-all rounded-lg p-4 shadow-lg group">
           <div className="flex items-center gap-4">
             <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary border border-primary/20 group-hover:scale-110 transition-transform shrink-0">
               <Settings size={20} />
@@ -273,10 +261,7 @@ export default function HomePage() {
               )}
             </div>
             
-            <button 
-              onClick={() => setShowBriefingModal(true)}
-              className="text-[10px] font-bold text-primary hover:text-primary-light transition-colors flex items-center gap-1 bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded-full uppercase tracking-wider"
-            >
+            <button onClick={() => setShowBriefingModal(true)} className="text-[10px] font-bold text-primary hover:text-primary-light transition-colors flex items-center gap-1 bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded-full uppercase tracking-wider">
               Ver Todas <ArrowRight size={12} />
             </button>
           </div>
@@ -344,7 +329,7 @@ export default function HomePage() {
                             </span>
                           </div>
                           <span className="text-[9px] font-mono text-white/40 bg-black/40 px-2 py-0.5 rounded border border-white/5">
-                            {war.terrain || 'Desconhecido'}
+                            Região sob ataque
                           </span>
                         </div>
                         <div className="flex items-center justify-between gap-4 text-[10px] font-mono mt-1">
@@ -374,7 +359,6 @@ export default function HomePage() {
             )}
           </div>
         </div>
-
       </div>
 
       {showBriefingModal && (
@@ -392,10 +376,7 @@ export default function HomePage() {
               </div>
               <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
                 {unreadCount > 0 && (
-                  <button
-                    onClick={markAllRead}
-                    className="flex items-center justify-center gap-2 text-white/80 hover:text-white text-xs font-bold uppercase tracking-wider transition-colors bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg border border-white/10"
-                  >
+                  <button onClick={markAllRead} className="flex items-center justify-center gap-2 text-white/80 hover:text-white text-xs font-bold uppercase tracking-wider transition-colors bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg border border-white/10">
                     <Check size={16} /> Marcar todas como lidas
                   </button>
                 )}
