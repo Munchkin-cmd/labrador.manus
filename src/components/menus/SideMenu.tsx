@@ -51,7 +51,6 @@ const MENU_GROUPS: MenuGroup[] = [
       { label: 'PERFIL', href: '/game/state', icon: User },
       { label: 'POLÍTICAS', href: '/game/politicas', icon: Scale },
       { label: 'IDEOLOGIA', href: '/game/ideologia', icon: Compass },
-      { label: 'PROJETOS', href: '/game/projects', icon: FlaskConical },
     ]
   },
   {

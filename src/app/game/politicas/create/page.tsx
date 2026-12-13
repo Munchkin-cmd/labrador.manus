@@ -10,7 +10,7 @@ import { ArrowLeft, Plus, FileText, CheckCircle2, ShieldAlert, Loader2, Image as
 
 export default function PoliticaPage() {
   const router = useRouter()
-  const { country: myCountry, profile } = useAuthStore()
+  const { country: myCountry} = useAuthStore()
   
   const [policies, setPolicies] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -33,7 +33,7 @@ export default function PoliticaPage() {
     fetchPolicies()
   }, [myCountry?.id])
 
-  const bannerUrl = profile?.banner_urls?.[0]
+  const bannerUrl = myCountry?.banner_urls?.[0]
 
   return (
     <div className="flex flex-col w-full pb-12 pt-68 min-h-screen">
