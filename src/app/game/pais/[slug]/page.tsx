@@ -400,7 +400,7 @@ export default function PaisPage() {
           {isMyCountry ? (
             <ActionButton icon={<FileText size={16}/>} label="Políticas" disabled />
           ) : (
-            <Link href={`/game/politica/${country.id}`} className="contents">
+            <Link href={`/game/politicas/${country.id}`} className="contents">
               <ActionButton icon={<FileText size={16}/>} label="Políticas" />
             </Link>
           )}

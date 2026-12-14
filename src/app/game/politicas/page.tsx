@@ -1,174 +1,109 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { supabase } from '@/lib/supabase/client'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/authStore'
-import { useCountry } from '@/hooks/useCountry'
-import { Landmark, Scale, TrendingUp, ShieldAlert, Globe, CheckCircle2, Image as ImageIcon, Loader2 } from 'lucide-react'
+import { supabase } from '@/lib/supabase/client'
+import { ArrowLeft, Plus, FileText, CheckCircle2, Loader2, Image as ImageIcon } from 'lucide-react'
 
-const CATEGORIES = [
-  { id: 'todas', title: 'TODAS', icon: Globe },
-  { id: 'governo', title: 'GOVERNO', icon: Landmark },
-  { id: 'sociedade', title: 'SOCIEDADE', icon: Scale },
-  { id: 'economia', title: 'ECONOMIA', icon: TrendingUp },
-  { id: 'lei_ordem', title: 'LEI E ORDEM', icon: ShieldAlert },
-  { id: 'internacional', title: 'INTERNACIONAL', icon: Globe },
-]
-
-type Policy = {
-  id: string
-  title: string
-  description: string
-  image_url: string | null
-  status: string | null
-  type: string | null
-  cost_money: number | null
-}
-
-export default function PoliticsPage() {
-  const { country } = useAuthStore()
-  const { data: countryData, profile } = useCountry() // ✅ Puxando os dados visuais do país
-
-  const [activeCategory, setActiveCategory] = useState('todas')
-  const [policies, setPolicies] = useState<Policy[]>([])
+export default function PoliticaPage() {
+  const router = useRouter()
+  const { country: myCountry } = useAuthStore()
+  
+  const [policies, setPolicies] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    async function fetchMyActivePolicies() {
-      if (!country?.id) {
-        setLoading(false)
-        return
-      }
+    async function fetchPolicies() {
+      if (!myCountry?.id) return
+      setLoading(true)
+      
+      // Busca as políticas criadas por este país
+      const { data } = await supabase
+        .from('policies')
+        .select('*')
+        .eq('author_country_id', myCountry.id)
+        .eq('status', 'active')
+        .order('created_at', { ascending: false })
 
-      try {
-        // 1. Busca os IDs das políticas que ESTE país comprou
-        const { data: activeLinks } = await supabase
-          .from('country_active_policies')
-          .select('policy_id')
-          .eq('country_id', country.id)
-          .is('revoked_at', null)
-
-        const myPolicyIds = activeLinks?.map(link => link.policy_id).filter(id => id !== null) || []
-
-        if (myPolicyIds.length === 0) {
-          setPolicies([])
-          setLoading(false)
-          return
-        }
-
-        // 2. Busca os dados apenas dessas políticas específicas
-        const { data: policiesData } = await supabase
-          .from('policies')
-          .select('*')
-          .in('id', myPolicyIds)
-          .order('created_at', { ascending: false })
-
-        if (policiesData) setPolicies(policiesData as Policy[])
-
-      } catch (err) {
-        console.error('Erro ao buscar minhas políticas:', err)
-      } finally {
-        setLoading(false)
-      }
+      setPolicies(data || [])
+      setLoading(false)
     }
-    
-    fetchMyActivePolicies()
-  }, [country?.id])
+    fetchPolicies()
+  }, [myCountry?.id])
 
-  const filteredPolicies = policies.filter(policy => {
-    if (activeCategory === 'todas') return true
-    return policy.type === activeCategory
-  })
+  // Como você pediu, o banner é o do seu país
+  const bannerUrl = myCountry?.banner_urls?.[0]
 
   return (
-    <div className="flex flex-col pb-10 pt-68 max-w-6xl mx-auto w-full px-4 gap-6">
+    <div className="flex flex-col w-full pb-12 pt-68 min-h-screen">
       
-      {/* ✅ NOVO BANNER DINÂMICO (Estilo Parlamento) */}
-      <div className="relative w-full h-56 md:h-64 rounded-xl overflow-hidden border border-surface-border shadow-2xl flex flex-col items-center justify-center text-center">
-        {profile?.banner_urls?.[0] ? (
-          <img src={profile.banner_urls[0]} alt="Banner" className="absolute inset-0 w-full h-full object-cover opacity-40" />
+      {/* BANNER DO PAÍS */}
+      <div className="relative w-full h-56 md:h-72 rounded-xl overflow-hidden shadow-2xl max-w-5xl mx-auto px-4">
+        {bannerUrl ? (
+          <img src={bannerUrl} alt="Banner" className="w-full h-full object-cover" />
         ) : (
-          <div className="absolute inset-0 bg-surface-card" />
+          <div className="w-full h-full bg-surface-card flex items-center justify-center"><ImageIcon size={64} className="text-white/10" /></div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-surface-card via-surface-card/60 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-[#0a0f18]/60 to-transparent" />
         
-        <div className="relative z-10 flex flex-col items-center p-4">
-          {profile?.flag_url ? (
-            <div className="w-20 h-14 rounded-md overflow-hidden border border-surface-border shadow-lg bg-surface-input flex items-center justify-center mb-3">
-              <img src={profile.flag_url} alt="Bandeira" className="w-full h-full object-cover" />
-            </div>
-          ) : (
-            <span className="text-5xl drop-shadow-lg mb-3">{countryData?.flag_emoji || '🏳️'}</span>
-          )}
-          <h2 className="text-white font-black text-2xl md:text-3xl text-center uppercase tracking-widest drop-shadow-md">
-            {countryData?.name || 'Carregando...'}
-          </h2>
-          <p className="text-primary/80 text-[11px] font-mono font-bold uppercase tracking-widest mt-1">
-            CAPITAL: {countryData?.capital || '---'}
-          </p>
+        <div className="absolute top-4 left-4 z-20">
+          <button onClick={() => router.back()} className="bg-black/60 hover:bg-black/90 text-white p-2.5 rounded-full backdrop-blur-md border border-white/20 transition-all">
+            <ArrowLeft size={20} />
+          </button>
+        </div>
+
+        <div className="absolute bottom-6 left-6 right-6 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl md:text-4xl font-black text-white uppercase tracking-wider drop-shadow-lg">
+              Políticas Nacionais
+            </h1>
+            <p className="text-white/70 font-mono text-sm mt-1 uppercase tracking-widest">
+              {myCountry?.name}
+            </p>
+          </div>
+          
+          {/* ✅ BOTÃO DE CRIAR POLÍTICA */}
+          <Link 
+            href="/game/politicas/create"
+            className="bg-primary hover:bg-primary-light text-white font-bold px-4 py-3 rounded-lg transition-colors flex items-center gap-2 shadow-lg shrink-0 w-full sm:w-auto justify-center"
+          >
+            <Plus size={18} /> Criar Nova Política
+          </Link>
         </div>
       </div>
 
-      {/* TÍTULO DA PÁGINA E FILTROS */}
-      <div className="flex flex-col items-center gap-4 mt-2">
-        <h1 className="text-2xl md:text-3xl font-black text-white uppercase tracking-widest flex items-center gap-3 drop-shadow-lg">
-          <Landmark className="text-primary" size={32} />
-          Políticas Internas
-        </h1>
-        <p className="text-white/50 text-sm font-mono text-center">
-          Políticas ativas no seu país. Você pode gerenciá-las a qualquer momento na aba de Projetos.
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2 justify-center border-b border-surface-border pb-4">
-        {CATEGORIES.map(cat => {
-          const Icon = cat.icon
-          const isActive = activeCategory === cat.id
-          return (
-            <button key={cat.id} onClick={() => setActiveCategory(cat.id)} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest transition-all border ${isActive ? 'bg-primary text-white border-primary shadow-[0_0_15px_rgba(59,130,246,0.3)]' : 'bg-surface-card border-surface-border text-white/50 hover:text-white hover:border-primary/50'}`}>
-              <Icon size={16} />
-              {cat.title}
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="flex flex-col gap-6 mt-4">
+      {/* LISTA DE POLÍTICAS CRIADAS */}
+      <div className="max-w-5xl mx-auto w-full px-4 mt-8">
         {loading ? (
-          <div className="flex justify-center items-center py-20">
-            <Loader2 className="animate-spin text-primary" size={40} />
-          </div>
-        ) : filteredPolicies.length === 0 ? (
-          <div className="text-center py-20 text-white/40 font-mono bg-surface-card rounded-xl border border-surface-border">
-            Você ainda não ativou nenhuma política nesta categoria. Vá para "Projetos" para adquirir.
+          <div className="flex justify-center py-20"><Loader2 size={32} className="animate-spin text-primary" /></div>
+        ) : policies.length === 0 ? (
+          <div className="text-center py-20 bg-surface-card border border-surface-border rounded-xl">
+            <FileText size={48} className="mx-auto text-white/10 mb-4" />
+            <p className="text-white/50 font-mono text-sm uppercase">Nenhuma política criada ainda.</p>
           </div>
         ) : (
-          filteredPolicies.map((policy) => (
-            <div key={policy.id} className="relative w-full h-48 md:h-56 rounded-2xl overflow-hidden group border border-surface-border shadow-lg">
-              {policy.image_url ? (
-                <img src={policy.image_url} alt={policy.title} className="absolute inset-0 w-full h-full object-cover" />
-              ) : (
-                <div className="absolute inset-0 bg-surface-input flex items-center justify-center"><ImageIcon size={48} className="text-white/10" /></div>
-              )}
-              <div className="absolute inset-0 bg-black/60" />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-transparent to-transparent opacity-80" />
-
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 z-10">
-                <div className="flex items-center gap-2 mb-3">
-                  <CheckCircle2 size={20} className="text-green-400 drop-shadow-md" />
-                  <h3 className="text-white text-2xl md:text-3xl font-black uppercase tracking-widest drop-shadow-xl">{policy.title}</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {policies.map(policy => (
+              <div key={policy.id} className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-lg group">
+                <div className="h-40 bg-black/50 relative overflow-hidden">
+                  {policy.image_url ? (
+                    <img src={policy.image_url} alt={policy.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-white/10"><ImageIcon size={32} /></div>
+                  )}
+                  <div className="absolute top-2 right-2 bg-green-500/20 text-green-400 border border-green-500/30 px-2 py-1 rounded text-[10px] font-bold uppercase flex items-center gap-1 backdrop-blur-md">
+                    <CheckCircle2 size={12} /> Ativa
+                  </div>
                 </div>
-                <p className="text-white/80 text-xs md:text-sm font-mono max-w-3xl leading-relaxed drop-shadow-md line-clamp-3">
-                  {policy.description}
-                </p>
-                <div className="mt-4">
-                  <span className="bg-green-500/20 text-green-400 border-green-500/50 text-[10px] font-bold uppercase tracking-widest px-4 py-2 rounded-full border shadow-lg">
-                    Ativa no País
-                  </span>
+                <div className="p-4">
+                  <h3 className="text-white font-bold text-lg leading-tight mb-2">{policy.title}</h3>
+                  <p className="text-white/60 text-xs line-clamp-3 leading-relaxed">{policy.description}</p>
                 </div>
               </div>
-            </div>
-          ))
+            ))}
+          </div>
         )}
       </div>
     </div>
