@@ -151,11 +151,12 @@ export default function RankingsPage() {
     setLoading(true)
     setError(null)
 
+    // ✅ Removido flag_emoji de regions (não existe no schema)
     const [countriesResponse, economiesResponse, militaryResponse, regionsResponse, buildingsResponse, catalogResponse, articlesResponse, taxesResponse] = await Promise.all([
       supabase.from('countries').select('id, name, flag_emoji, flag_url, slug, total_regions'),
       supabase.from('economy').select('country_id, inflation, money, expenses, exports, imports'),
       supabase.from('military').select('*'),
-      supabase.from('regions').select('id, country_id, name, image_url, flag_emoji, population, idh, pollution, diseases'),
+      supabase.from('regions').select('id, country_id, name, image_url, coat_of_arms_source_url, population, idh, pollution, diseases'),
       supabase.from('buildings').select('region_id, building_type, quantity'),
       supabase.from('building_catalog').select('type, produces, produces_qty, maint_food, maint_gold, maint_iron, maint_oil, maint_wood, maint_uranium, maint_coal, maint_steel, maint_energy, maint_water, maint_concrete'),
       supabase.from('articles').select('country_id, likes'),
@@ -238,7 +239,7 @@ export default function RankingsPage() {
           countrySlug: owner ? stringValue(owner, 'slug') : null,
           flagEmoji: owner ? stringValue(owner, 'flag_emoji') : null,
           flagUrl: owner ? stringValue(owner, 'flag_url') : null,
-          coatUrl: stringValue(region, 'image_url'),
+          coatUrl: stringValue(region, 'coat_of_arms_source_url') ?? stringValue(region, 'image_url'),
           value,
           formattedValue: formatValue(value, selected.format),
         }

@@ -2,14 +2,14 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
+import type { TablesInsert } from '@/lib/database'
 
-// ✅ Tipagem forte para o país dentro do chat
 export interface ChatCountry {
   id: number
   name: string
   slug: string | null
   flag_emoji: string
-  users?: { flag_url: string | null } | { flag_url: string | null }[] | null
+  flag_url: string | null
 }
 
 export interface ChatMessage {
@@ -25,6 +25,14 @@ export interface ChatMessage {
     country: ChatCountry | null
   } | null
   country: ChatCountry
+}
+
+const FALLBACK_COUNTRY: ChatCountry = {
+  id: 0,
+  name: 'Desconhecido',
+  slug: null,
+  flag_emoji: '🌐',
+  flag_url: null,
 }
 
 export function useChat() {
@@ -51,7 +59,7 @@ export function useChat() {
           media_type,
           created_at,
           reply_to_id,
-          countries ( id, name, slug, flag_emoji, users ( flag_url ) )
+          countries ( id, name, slug, flag_emoji, flag_url )
         `)
         .order('created_at', { ascending: true })
         .limit(100)
@@ -74,7 +82,7 @@ export function useChat() {
             .select(`
               id,
               content,
-              countries ( id, name, slug, flag_emoji, users ( flag_url ) )
+              countries ( id, name, slug, flag_emoji, flag_url )
             `)
             .in('id', replyIds)
 
@@ -82,20 +90,18 @@ export function useChat() {
             replyMap = replies.reduce((acc: any, r: any) => {
               acc[r.id] = {
                 content: r.content,
-                country: r.countries || { id: 0, name: 'Desconhecido', slug: null, flag_emoji: '🌐' }
+                country: (r.countries as ChatCountry) || FALLBACK_COUNTRY,
               }
               return acc
             }, {})
           }
         }
 
-        // ✅ O TypeScript pode reclamar que 'countries' é um array. 
-        // Nós forçamos o tipo para o nosso ChatCountry, mas SEM usar 'any'.
         const formattedMessages: ChatMessage[] = data.map((m: any) => ({
           ...m,
           media_url: m.image_url || m.video_url || m.gif_url || m.sticker_url || m.file_url || m.music_url || null,
-          country: m.countries as ChatCountry,
-          reply_to_message: m.reply_to_id ? replyMap[m.reply_to_id] || null : null
+          country: (m.countries as ChatCountry) || FALLBACK_COUNTRY,
+          reply_to_message: m.reply_to_id ? replyMap[m.reply_to_id] || null : null,
         }))
 
         setMessages(formattedMessages)
@@ -128,7 +134,7 @@ export function useChat() {
               .select(`
                 id, country_id, content, image_url, video_url, gif_url,
                 sticker_url, file_url, music_url, media_type, created_at, reply_to_id,
-                countries ( id, name, slug, flag_emoji, users ( flag_url ) )
+                countries ( id, name, slug, flag_emoji, flag_url )
               `)
               .eq('id', payload.new.id)
               .single()
@@ -139,18 +145,18 @@ export function useChat() {
             }
 
             if (fullMsg) {
-              let reply_to_message = null
+              let reply_to_message: ChatMessage['reply_to_message'] = null
               if (fullMsg.reply_to_id) {
                 const { data: reply, error: replyError } = await supabase
                   .from('chat_messages')
-                  .select('content, countries ( id, name, slug, flag_emoji, users ( flag_url ) )')
+                  .select('content, countries ( id, name, slug, flag_emoji, flag_url )')
                   .eq('id', fullMsg.reply_to_id)
                   .single()
 
                 if (!replyError && reply) {
                   reply_to_message = {
                     content: reply.content,
-                    country: reply.countries as ChatCountry || { id: 0, name: 'Desconhecido', slug: null, flag_emoji: '🌐' }
+                    country: (reply.countries as ChatCountry) || FALLBACK_COUNTRY,
                   }
                 }
               }
@@ -158,12 +164,12 @@ export function useChat() {
               const newMsg: ChatMessage = {
                 ...fullMsg,
                 media_url: fullMsg.image_url || fullMsg.video_url || fullMsg.gif_url || fullMsg.sticker_url || fullMsg.file_url || fullMsg.music_url || null,
-                country: fullMsg.countries as ChatCountry,
-                reply_to_message: reply_to_message
+                country: (fullMsg.countries as ChatCountry) || FALLBACK_COUNTRY,
+                reply_to_message,
               }
-              
+
               setMessages(prev => {
-                if (prev.some(m => m.id === newMsg.id)) return prev;
+                if (prev.some(m => m.id === newMsg.id)) return prev
                 return [...prev, newMsg]
               })
             }
@@ -179,7 +185,6 @@ export function useChat() {
     }
   }, [country?.id, fetchMessages])
 
-  // O resto do código de envio (sendMessage) permanece igual...
   async function sendMessage(
     content: string,
     file?: File,
@@ -193,10 +198,11 @@ export function useChat() {
       return { success: false, error: 'Mensagem vazia' }
     }
 
-    let insertData: any = {
+    // ✅ Tipagem forte via tipo gerado do Supabase
+    const insertData: TablesInsert<'chat_messages'> = {
       country_id: country.id,
       content: content.trim() || '',
-      reply_to_id: reply_to_id || null
+      reply_to_id: reply_to_id || null,
     }
 
     if (media_url) {
@@ -215,7 +221,7 @@ export function useChat() {
     if (file) {
       try {
         let mediaType: string
-        let columnName: string
+        let columnName: 'image_url' | 'video_url' | 'gif_url' | 'music_url' | 'file_url'
 
         if (file.type.startsWith('image/')) { mediaType = 'image'; columnName = 'image_url' }
         else if (file.type.startsWith('video/')) { mediaType = 'video'; columnName = 'video_url' }
@@ -258,10 +264,7 @@ export function useChat() {
         return { success: false, error: insertError.message }
       }
 
-      // O Realtime atualiza os demais clientes, mas o remetente não deve
-      // depender exclusivamente dele para visualizar a própria mensagem.
       await fetchMessages()
-
       return { success: true }
     } catch (err) {
       console.error('❌ Erro inesperado ao inserir:', err)
@@ -269,10 +272,5 @@ export function useChat() {
     }
   }
 
-  return {
-    messages,
-    loading,
-    error,
-    sendMessage
-  }
+  return { messages, loading, error, sendMessage }
 }

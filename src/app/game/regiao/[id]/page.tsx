@@ -6,8 +6,8 @@ import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase/client'
 import { formatNumber, formatPopulation } from '@/utils/format'
-import { 
-  ArrowLeft, MapPin, Landmark, Users, Building2, 
+import {
+  ArrowLeft, MapPin, Landmark, Users, Building2,
   Activity, ShieldAlert, Zap, TrendingUp, Mountain, TreePine,
   Droplets, Swords, Plane, Target, Rocket, Anchor, Shield, Crosshair
 } from 'lucide-react'
@@ -104,7 +104,6 @@ export default function RegionPage() {
       if (!regionId) return
       setLoading(true)
 
-      // 1. Busca a Região Atual
       const { data: regionData, error: regionError } = await supabase
         .from('regions')
         .select(`*, countries (name, slug, regime)`)
@@ -116,11 +115,10 @@ export default function RegionPage() {
         setLoading(false)
         return
       }
-      
+
       const typedRegion = regionData as RegionData
       setRegion(typedRegion)
 
-      // 2. Habitantes
       const countryId = typedRegion.country_id as number
       if (countryId) {
         const { count: usersCount } = await supabase
@@ -130,15 +128,12 @@ export default function RegionPage() {
         setResidentsCount(usersCount || 0)
       }
 
-      // 3. Edifícios
       const { count: bldCount } = await supabase
         .from('buildings')
         .select('*', { count: 'exact', head: true })
         .eq('region_id', regionId as string)
       setFactoriesCount(bldCount || 0)
 
-      // 4. Fronteiras: a relação é canônica e pode guardar a região atual
-      // em qualquer um dos dois lados. Por isso, a consulta precisa usar OR.
       const { data: bordersRaw, error: bordersError } = await supabase
         .from('region_borders')
         .select('id, region_id, neighboring_region_id, border_type, is_active')
@@ -186,8 +181,6 @@ export default function RegionPage() {
         setBorders([])
       }
 
-      // 5. Modificadores de Produção.
-      // terrain_id é UUID; primeiro localizamos o terreno pelo biome e relief.
       const biome = typedRegion.biome
       const relief = typedRegion.relief
       if (biome && relief) {
@@ -246,7 +239,7 @@ export default function RegionPage() {
 
   return (
     <div className="flex flex-col w-full pb-24 pt-68 max-w-5xl mx-auto px-4 gap-4">
-      
+
       {/* BANNER DA REGIÃO */}
       <div className="relative w-full h-56 md:h-72 rounded-xl overflow-hidden shadow-2xl border border-surface-border">
         {region.image_url ? (
@@ -255,12 +248,11 @@ export default function RegionPage() {
           <div className="w-full h-full bg-surface-card flex items-center justify-center"><MapPin size={64} className="text-white/10" /></div>
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-[#0a0f18]/40 to-transparent" />
-        
+
         <button onClick={() => router.back()} className="absolute top-4 left-4 bg-black/60 hover:bg-black/90 p-2 rounded-full border border-white/20 text-white backdrop-blur-md transition-all z-20">
           <ArrowLeft size={20} />
         </button>
 
-        {/* Conteúdo do Banner (Brasão e Nome) */}
         <div className="absolute bottom-0 inset-x-0 p-6 flex items-end gap-4 z-10">
           <div className="w-20 h-20 md:w-24 md:h-24 rounded-full border-4 border-[#0a0f18] bg-surface-card overflow-hidden shadow-2xl shrink-0 flex items-center justify-center p-1.5">
             {region.coat_of_arms_source_url ? (
@@ -269,7 +261,7 @@ export default function RegionPage() {
               <Shield size={40} className="text-white/20" />
             )}
           </div>
-          
+
           <div className="flex flex-col mb-1">
             <h1 className="text-3xl md:text-5xl font-black text-white uppercase tracking-wider leading-none drop-shadow-xl truncate">
               {region.name}
@@ -278,7 +270,7 @@ export default function RegionPage() {
         </div>
       </div>
 
-      {/* MINI CARDS DE TERRENO (APENAS SE EXISTIREM) */}
+      {/* MINI CARDS DE TERRENO */}
       <div className="flex justify-end gap-1.5 flex-wrap mt-2">
         {region.biome && (
           <div className={`border rounded-md px-3 py-1.5 flex flex-col items-center justify-center min-w-[70px] shadow-sm ${getBiomeColor(region.biome)}`}>
@@ -286,7 +278,7 @@ export default function RegionPage() {
             <span className="text-[10px] font-black uppercase">{region.biome}</span>
           </div>
         )}
-        
+
         {region.relief && (
           <div className={`border rounded-md px-3 py-1.5 flex flex-col items-center justify-center min-w-[70px] shadow-sm ${getReliefColor(region.relief)}`}>
             <Mountain size={14} className="mb-0.5" />
@@ -308,7 +300,7 @@ export default function RegionPage() {
           <Activity size={16} className="text-primary" />
           <h2 className="text-white font-bold text-xs uppercase tracking-widest">Atividade da Região</h2>
         </div>
-        
+
         <div className="flex flex-col p-2">
           {region.countries?.slug ? (
             <Link
@@ -383,7 +375,7 @@ export default function RegionPage() {
         </div>
       </div>
 
-      {/* FRONTEIRAS */}
+      {/* FRONTEIRAS — cards agora clicáveis */}
       <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-lg">
         <div className="bg-[#1e3a8a]/20 border-b border-surface-border px-4 py-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -396,7 +388,11 @@ export default function RegionPage() {
             <p className="text-white/40 text-xs text-center py-4 font-mono uppercase">Nenhuma fronteira registrada</p>
           ) : (
             borders.map(border => (
-              <div key={border.id} className="flex items-center justify-between p-3 border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors">
+              <Link
+                key={border.id}
+                href={`/game/regiao/${border.neighboring_region_id}`}
+                className="flex items-center justify-between p-3 border-b border-white/5 last:border-0 hover:bg-white/5 transition-colors cursor-pointer"
+              >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-black/50 border border-white/10 flex items-center justify-center">
                     {border.neighboring_region?.coat_of_arms_source_url ? (
@@ -409,7 +405,9 @@ export default function RegionPage() {
                       <MapPin size={14} className="text-white/40" />
                     )}
                   </div>
-                  <span className="text-white font-bold text-sm">{border.neighboring_region?.name || 'Desconhecido'}</span>
+                  <span className="text-white font-bold text-sm group-hover:text-primary transition-colors">
+                    {border.neighboring_region?.name || 'Desconhecido'}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-mono text-primary/80 uppercase bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
@@ -418,8 +416,9 @@ export default function RegionPage() {
                   <span className="text-[10px] font-mono text-orange-400 uppercase bg-orange-500/10 px-2 py-0.5 rounded border border-orange-500/20">
                     {border.neighboring_region?.relief || 'N/A'}
                   </span>
+                  <ArrowLeft size={14} className="text-white/30 rotate-180 ml-1" />
                 </div>
-              </div>
+              </Link>
             ))
           )}
         </div>
@@ -445,7 +444,7 @@ export default function RegionPage() {
         </div>
       </div>
 
-      {/* TAXAS DE PRODUÇÃO (SEM TRABALHAM AQUI E RESTA) */}
+      {/* TAXAS DE PRODUÇÃO */}
       <div className="bg-surface-card border border-surface-border rounded-xl overflow-hidden shadow-lg mb-10">
         <div className="bg-[#1e3a8a]/20 border-b border-surface-border px-4 py-2 flex items-center gap-2">
           <Activity size={16} className="text-primary" />
@@ -472,7 +471,7 @@ export default function RegionPage() {
           )}
         </div>
       </div>
-      
+
     </div>
   )
 }

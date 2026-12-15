@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import Link from 'next/link'
 import { useCountry } from '@/hooks/useCountry'
 import { supabase } from '@/lib/supabase/client'
@@ -17,14 +17,17 @@ import {
   ChevronDown,
   ChevronUp,
   Building2,
-  Zap,
   BookOpen,
   ShieldAlert,
   Handshake,
   Ban,
   Scale,
-  FileText
+  Camera,
+  Loader2,
+  X
 } from 'lucide-react'
+
+const REGION_IMAGE_BUCKET = 'region-coats'
 
 export default function StatePage() {
   const { data, economy, profile, loading: loadingC, refetch: refetchCountry } = useCountry()
@@ -39,35 +42,47 @@ export default function StatePage() {
     refetchCountry()
   }, [refetchCountry])
 
-  // ─── BANNER CARROSSEL ───────────────────────────────────
+  // ─── BANNER CROSS-FADE ──────────────────────────────────
   const [bannerIndex, setBannerIndex] = useState(0)
+  const [prevBannerIndex, setPrevBannerIndex] = useState<number | null>(null)
   const bannerImages = profile?.banner_urls || []
   const hasBanner = bannerImages.length > 0
   const bannerContainerRef = useRef<HTMLDivElement>(null)
   const intervalRef = useRef<NodeJS.Timeout | null>(null)
 
-  const stopTimer = () => {
+  const stopTimer = useCallback(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current)
       intervalRef.current = null
     }
-  }
+  }, [])
 
-  const startTimer = () => {
+  const startTimer = useCallback(() => {
     stopTimer()
     if (hasBanner && bannerImages.length > 1) {
       intervalRef.current = setInterval(() => {
-        setBannerIndex(prev => (prev + 1) % bannerImages.length)
+        setBannerIndex(prev => {
+          const next = (prev + 1) % bannerImages.length
+          setPrevBannerIndex(prev)
+          return next
+        })
       }, 4000)
     }
-  }
+  }, [bannerImages.length, hasBanner, stopTimer])
 
   useEffect(() => {
     startTimer()
     return () => stopTimer()
-  }, [bannerImages.length])
+  }, [startTimer, stopTimer])
+
+  useEffect(() => {
+    if (prevBannerIndex === null) return
+    const t = setTimeout(() => setPrevBannerIndex(null), 1000)
+    return () => clearTimeout(t)
+  }, [prevBannerIndex])
 
   const goToSlide = (index: number) => {
+    setPrevBannerIndex(bannerIndex)
     setBannerIndex(index)
     stopTimer()
     startTimer()
@@ -79,13 +94,11 @@ export default function StatePage() {
     const x = e.clientX - rect.left
     const center = rect.width / 2
 
-    if (x < center) {
-      setBannerIndex(prev => (prev - 1 + bannerImages.length) % bannerImages.length)
-    } else {
-      setBannerIndex(prev => (prev + 1) % bannerImages.length)
-    }
-    stopTimer()
-    startTimer()
+    const nextIndex = x < center
+      ? (bannerIndex - 1 + bannerImages.length) % bannerImages.length
+      : (bannerIndex + 1) % bannerImages.length
+
+    goToSlide(nextIndex)
   }
 
   // ─── DIPLOMACIA ─────────────────────────────────────────
@@ -121,7 +134,7 @@ export default function StatePage() {
 
             const status = (rel.status || '').toLowerCase()
             const isAlly = status === 'ally' || status === 'aliado' || status === 'alliance' || rel.relation_score >= 80
-            
+
             if (isAlly) alliedList.push(otherCountry)
 
             if (rel.sanctions_active) {
@@ -154,7 +167,7 @@ export default function StatePage() {
 
       const { data: regionsData, error: regionsError } = await supabase
         .from('regions')
-        .select('*') 
+        .select('*')
         .eq('country_id', currentCountryId)
 
       if (regionsError) return
@@ -172,7 +185,7 @@ export default function StatePage() {
           if (buildingsData) {
             const count: Record<string, number> = {}
             buildingsData.forEach((b: any) => {
-              const qty = b.quantity || 1 
+              const qty = b.quantity || 1
               count[b.region_id] = (count[b.region_id] || 0) + qty
             })
             setBuildingsCount(count)
@@ -184,6 +197,64 @@ export default function StatePage() {
     }
     fetchRegions()
   }, [data?.id])
+
+  // ─── UPLOAD DE IMAGEM DA REGIÃO ─────────────────────────
+  const [uploadingRegionId, setUploadingRegionId] = useState<string | null>(null)
+  const regionFileInputs = useRef<Record<string, HTMLInputElement | null>>({})
+
+  const handleRegionFileChange = async (regionId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    // validação básica
+    if (!file.type.startsWith('image/')) {
+      alert('Selecione um arquivo de imagem.')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Imagem muito grande. Máx 5MB.')
+      return
+    }
+
+    setUploadingRegionId(regionId)
+
+    try {
+      const fileExt = file.name.split('.').pop() || 'jpg'
+      const fileName = `region_${regionId}_${Date.now()}.${fileExt}`
+      const filePath = `${regionId}/${fileName}`
+
+      const { error: uploadError } = await supabase.storage
+        .from(REGION_IMAGE_BUCKET)
+        .upload(filePath, file, { cacheControl: '3600', upsert: true })
+
+      if (uploadError) throw uploadError
+
+      const { data: urlData } = supabase.storage
+        .from(REGION_IMAGE_BUCKET)
+        .getPublicUrl(filePath)
+
+      const publicUrl = urlData.publicUrl
+
+      const { error: updateError } = await supabase
+        .from('regions')
+        .update({ image_url: publicUrl })
+        .eq('id', regionId)
+
+      if (updateError) throw updateError
+
+      setRegions(prev =>
+        prev.map(r => (r.id === regionId ? { ...r, image_url: publicUrl } : r))
+      )
+    } catch (err) {
+      console.error('Erro no upload da região:', err)
+      alert(err instanceof Error ? err.message : 'Erro ao enviar imagem.')
+    } finally {
+      setUploadingRegionId(null)
+      if (regionFileInputs.current[regionId]) {
+        regionFileInputs.current[regionId]!.value = ''
+      }
+    }
+  }
 
   if (loadingC) return <PageLoading />
 
@@ -198,34 +269,43 @@ export default function StatePage() {
     )
   }
 
-  // ✅ CÁLCULO DE HABITANTES (População + Fábricas)
   const totalPop = regions.reduce((acc, r) => acc + (Number(r.population) || 0), 0)
   const totalBuildings = Object.values(buildingsCount).reduce((a, b) => a + b, 0)
-  const totalHabitantes = totalPop + totalBuildings // Somando população com prédios/fábricas
+  const totalHabitantes = totalPop + totalBuildings
 
-  const totalPollution = regions.reduce((acc, r) => acc + (Number(r.pollution) || 0), 0)
   const avgInfra = regions.length > 0 ? ((totalBuildings * 10) / regions.length).toFixed(2) : '0.00'
   const isPowered = Number(economy.energy || 0) > 0
 
   return (
     <div className="flex flex-col w-full pb-12 pt-68">
-      
-      {/* BANNER FULL WIDTH */}
+
+      {/* BANNER FULL WIDTH COM CROSS-FADE */}
       <div
         ref={bannerContainerRef}
         onClick={handleBannerClick}
-        className={`relative w-full h-[300px] md:h-[400px] overflow-hidden group shadow-2xl ${hasBanner && bannerImages.length > 1 ? 'cursor-pointer' : ''}`}
+        className={`relative w-full h-[300px] md:h-[400px] overflow-hidden group shadow-2xl bg-black ${hasBanner && bannerImages.length > 1 ? 'cursor-pointer' : ''}`}
       >
         {hasBanner ? (
           <>
+            {prevBannerIndex !== null && (
+              <img
+                key={`prev-${prevBannerIndex}`}
+                src={bannerImages[prevBannerIndex]}
+                alt=""
+                aria-hidden="true"
+                className="absolute inset-0 w-full h-full object-cover object-center"
+              />
+            )}
             <img
+              key={`cur-${bannerIndex}`}
               src={bannerImages[bannerIndex]}
               alt="Banner do país"
-              className="absolute inset-0 w-full h-full object-cover object-center"
+              className="absolute inset-0 w-full h-full object-cover object-center animate-banner-fade"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-[#0a0f18]/40 to-transparent" />
-            
-            <div className="absolute inset-0 flex items-end pb-8 z-10">
+
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0a0f18] via-[#0a0f18]/40 to-transparent pointer-events-none" />
+
+            <div className="absolute inset-0 flex items-end pb-8 z-10 pointer-events-none">
               <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 flex items-end gap-4 md:gap-6">
                 <div className="w-24 h-16 md:w-36 md:h-24 rounded-sm border-2 border-white/20 shadow-2xl overflow-hidden shrink-0 bg-black/50">
                   {profile?.flag_url ? (
@@ -234,7 +314,7 @@ export default function StatePage() {
                     <div className="w-full h-full flex items-center justify-center"><Flag size={32} className="text-white/30" /></div>
                   )}
                 </div>
-                
+
                 <div className="flex flex-col mb-1">
                   <h1 className="text-3xl md:text-5xl font-black text-white uppercase tracking-wider leading-none drop-shadow-xl">
                     {data.name}
@@ -256,7 +336,7 @@ export default function StatePage() {
 
       {/* CONTEÚDO DA PÁGINA */}
       <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto px-4 sm:px-6 mt-6">
-        
+
         {/* 1. DESCRIÇÃO DA NAÇÃO */}
         <div className="bg-surface-card border border-surface-border rounded-xl p-6 shadow-lg relative group">
           <div className="flex items-center gap-2 mb-3">
@@ -268,9 +348,9 @@ export default function StatePage() {
           </p>
         </div>
 
-        {/* ✅ BOTÃO DO PARLAMENTO */}
-        <Link 
-          href="/game/parlamento" 
+        {/* BOTÃO DO PARLAMENTO */}
+        <Link
+          href="/game/parlamento"
           className="flex items-center justify-between bg-surface-card border border-surface-border hover:border-primary/50 hover:bg-white/5 transition-all rounded-xl p-4 shadow-lg group"
         >
           <div className="flex items-center gap-4">
@@ -308,7 +388,7 @@ export default function StatePage() {
           </div>
         </Section>
 
-        {/* 3. ESTATÍSTICAS DO PAÍS */}
+        {/* 3. ESTATÍSTICAS DO PAÍS (sem IDH e sem Poluição) */}
         <Section
           title={
             <span className="flex items-center gap-2">
@@ -320,12 +400,9 @@ export default function StatePage() {
             <StatCard label="Dinheiro" value={formatMoney(Number(economy.money || 0))} icon={<Coins size={18} />} />
             <StatCard label="Habitantes" value={formatPopulation(totalHabitantes)} icon={<Users size={18} />} />
             <StatCard label="Fábricas/Prédios" value={formatNumber(totalBuildings)} icon={<Building2 size={18} />} />
-            
+
             <StatCard label="Receitas" value={formatMoney(Number(economy.revenue || 0))} icon={<TrendingUp size={18} />} />
             <StatCard label="Despesas" value={formatMoney(Number(economy.expenses || 0))} icon={<TrendingDown size={18} />} />
-            <StatCard label="IDH" value={Number((economy as any).idh || 0).toFixed(3)} icon={<TrendingUp size={18} className="text-blue-400" />} />
-            
-            <StatCard label="Poluição" value={`${formatNumber(totalPollution)}`} icon={<Zap size={18} className="text-red-400" />} />
             <StatCard label="Inflação" value={`${Number((economy as any).inflation || 0).toFixed(1)}%`} icon={<TrendingDown size={18} className="text-yellow-400" />} />
           </div>
         </Section>
@@ -420,40 +497,78 @@ export default function StatePage() {
           ) : (
             <div className="flex flex-col gap-4">
               {regions.slice(0, expandedRegions ? undefined : 3).map((region: any) => {
-                // ✅ TRATAMENTO DO TERRENO (BIOMA + RELEVO + ANFÍBIO)
                 const biome = region.biome || 'Desconhecido'
                 const relief = region.relief || 'Desconhecido'
                 const coast = region.is_coast ? ' (Anfíbio)' : ''
                 const terrainString = `${biome} / ${relief}${coast}`
+                const isUploading = uploadingRegionId === region.id
 
                 return (
-                  <Link key={region.id} href={`/game/regiao/${region.id}`}>
-                    <div className="group flex flex-col sm:flex-row border border-surface-border rounded-lg overflow-hidden bg-surface-input hover:border-primary/50 transition-colors">
-                      
-                      <div className="p-4 sm:w-1/3 shrink-0 flex flex-col justify-center border-b sm:border-b-0 sm:border-r border-surface-border bg-black/20">
-                        <h3 className="text-primary-light font-bold text-lg mb-2 group-hover:text-primary transition-colors">{region.name}</h3>
-                        <div className="text-xs font-mono text-white/60 space-y-1">
-                          <p>Pop: <span className="text-white">{formatNumber(region.population || 0)}</span></p>
-                          <p>Infra: <span className="text-white">{avgInfra}</span></p>
-                          <p>Energia: <span className={isPowered ? "text-green-400" : "text-red-400"}>{isPowered ? 'Sim' : 'Não'}</span></p>
-                          <p className="text-[10px] uppercase text-primary/80 pt-1 border-t border-white/5 mt-1 truncate" title={terrainString}>
-                            {terrainString}
-                          </p>
-                        </div>
-                      </div>
+                  <div key={region.id} className="group flex flex-col sm:flex-row border border-surface-border rounded-lg overflow-hidden bg-surface-input hover:border-primary/50 transition-colors">
 
-                      <div className="w-full sm:w-2/3 h-32 sm:h-auto overflow-hidden bg-black/50 relative">
-                        {region.image_url ? (
-                          <img src={region.image_url} alt={region.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                        ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center text-white/20">
-                            <Map size={32} className="mb-1" />
-                            <span className="text-[10px] uppercase font-mono tracking-widest">Sem imagem</span>
-                          </div>
-                        )}
+                    <div className="p-4 sm:w-1/3 shrink-0 flex flex-col justify-center border-b sm:border-b-0 sm:border-r border-surface-border bg-black/20">
+                      <Link
+                        href={`/game/regiao/${region.id}`}
+                        className="text-primary-light font-bold text-lg mb-2 group-hover:text-primary transition-colors hover:underline"
+                      >
+                        {region.name}
+                      </Link>
+                      <div className="text-xs font-mono text-white/60 space-y-1">
+                        <p>Pop: <span className="text-white">{formatNumber(region.population || 0)}</span></p>
+                        <p>Infra: <span className="text-white">{avgInfra}</span></p>
+                        <p>Energia: <span className={isPowered ? 'text-green-400' : 'text-red-400'}>{isPowered ? 'Sim' : 'Não'}</span></p>
+                        <p className="text-[10px] uppercase text-primary/80 pt-1 border-t border-white/5 mt-1 truncate" title={terrainString}>
+                          {terrainString}
+                        </p>
                       </div>
                     </div>
-                  </Link>
+
+                    <div className="w-full sm:w-2/3 h-32 sm:h-auto overflow-hidden bg-black/50 relative">
+
+                      {/* Overlay de ações (não clicável ao Link porque o card não é Link) */}
+                      <div className="absolute top-2 right-2 z-20 flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => regionFileInputs.current[region.id]?.click()}
+                          disabled={isUploading}
+                          title="Alterar imagem da região"
+                          className="bg-black/70 hover:bg-primary text-white border border-white/20 rounded-md p-1.5 backdrop-blur-md transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                        >
+                          {isUploading
+                            ? <Loader2 size={14} className="animate-spin" />
+                            : <Camera size={14} />}
+                        </button>
+                      </div>
+
+                      <input
+                        ref={(el) => { regionFileInputs.current[region.id] = el }}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleRegionFileChange(region.id, e)}
+                      />
+
+                      {region.image_url ? (
+                        <img
+                          src={region.image_url}
+                          alt={region.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-white/20">
+                          <Map size={32} className="mb-1" />
+                          <span className="text-[10px] uppercase font-mono tracking-widest">Sem imagem</span>
+                        </div>
+                      )}
+
+                      {/* Overlay de carregamento */}
+                      {isUploading && (
+                        <div className="absolute inset-0 bg-black/60 flex items-center justify-center z-10">
+                          <Loader2 size={28} className="text-primary animate-spin" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 )
               })}
               {!expandedRegions && regions.length > 3 && (

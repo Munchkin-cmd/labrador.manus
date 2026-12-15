@@ -6,19 +6,17 @@ import { useAuthStore } from '@/store/authStore'
 import { useCountry } from '@/hooks/useCountry'
 import { useWorldStats } from '@/hooks/useWorldStats'
 import { useWar, War } from '@/hooks/useWar'
-import { useBriefing } from '@/hooks/useMenu' 
+import { useBriefing } from '@/hooks/useMenu'
 import { formatTime } from '@/utils/format'
-import { supabase } from '@/lib/supabase/client'
 import { WorldStatsCarousel } from '@/components/home/StatsCarousel'
 import GlobalChat from '@/components/home/GlobalChat'
 import TrustBar from '@/components/home/TrustBar'
 import { useRouter } from 'next/navigation'
-import { 
-  Swords, ArrowRight, MapPin, 
+import {
+  Swords, ArrowRight, MapPin,
   Bell, CheckCircle2, Check, X, BellRing, Settings
 } from 'lucide-react'
 
-// ✅ Configuração visual das notificações (Incluindo Paz e Comércio)
 const TYPE_CONFIG: Record<string, { emoji: string; color: string }> = {
   war:      { emoji: '⚔️', color: 'border-red-500/30 bg-red-500/10 text-red-400' },
   alliance: { emoji: '🤝', color: 'border-green-500/30 bg-green-500/10 text-green-400' },
@@ -38,11 +36,11 @@ const TYPE_CONFIG: Record<string, { emoji: string; color: string }> = {
 export default function HomePage() {
   const { user } = useAuthStore()
   const router = useRouter()
-  
+
   const { data: country, economy, profile, loading: loadingCountry } = useCountry()
   const { stats, loading: loadingWorld } = useWorldStats()
   const { myWars, loading: loadingWars } = useWar()
-  
+
   const { notifications, markRead, markAllRead, handleProposalAction, loading: loadingBriefing } = useBriefing()
 
   const [showBriefingModal, setShowBriefingModal] = useState(false)
@@ -57,9 +55,9 @@ export default function HomePage() {
   const handleAction = async (e: React.MouseEvent, notification: any, action: 'accept' | 'reject') => {
     e.stopPropagation()
     setProcessingId(notification.id)
-    
+
     const result = await handleProposalAction(notification.id, action)
-    
+
     setProcessingId(null)
 
     if (result.success) {
@@ -99,7 +97,6 @@ export default function HomePage() {
   const NotificationCard = ({ n, isCompact = false }: { n: any, isCompact?: boolean }) => {
     const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system
     const isRead = n.is_read
-    // ✅ INTERATIVO PARA DIPLOMACIA, PAZ E COMÉRCIO
     const isInteractive = ['diplomacy', 'peace', 'trade'].includes(n.type)
 
     return (
@@ -113,7 +110,7 @@ export default function HomePage() {
       >
         <div className="flex items-start gap-3">
           <span className="text-xl flex-shrink-0 mt-0.5">{cfg.emoji}</span>
-          
+
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between gap-2 mb-1">
               <p className={`font-bold text-xs uppercase tracking-wider truncate ${isRead ? 'text-white/70' : 'text-white'}`}>
@@ -121,7 +118,7 @@ export default function HomePage() {
               </p>
               <span className="text-white/30 text-[10px] font-mono flex-shrink-0">{formatTime(n.created_at)}</span>
             </div>
-            
+
             <p className={`text-xs leading-relaxed ${isCompact ? 'line-clamp-2' : ''} ${isRead ? 'text-white/40' : 'text-white/80'}`}>
               {n.message}
             </p>
@@ -145,7 +142,7 @@ export default function HomePage() {
               </div>
             )}
           </div>
-          
+
           {!isRead && !isInteractive && (
             <div className="w-2 h-2 rounded-full bg-primary flex-shrink-0 mt-2 animate-pulse shadow-[0_0_8px_rgba(59,130,246,0.8)]" />
           )}
@@ -159,7 +156,7 @@ export default function HomePage() {
 
   return (
     <div className="flex flex-col w-full pb-10">
-      
+
       {/* BANNER FULL WIDTH */}
       <div className="relative w-full h-56 md:h-72">
         <img src={bannerUrl} alt="Banner" className="w-full h-full object-cover" />
@@ -169,7 +166,7 @@ export default function HomePage() {
       {/* ÁREA DO AVATAR E BALÃO */}
       <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 relative z-10 -mt-16 sm:-mt-20 mb-6">
         <div className="flex items-start gap-4">
-          
+
           <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full border-4 border-[#0a0f18] bg-surface-card overflow-hidden shadow-2xl shrink-0 z-10">
             {leaderUrl ? (
               <img src={leaderUrl} className="w-full h-full object-cover" />
@@ -182,7 +179,7 @@ export default function HomePage() {
 
           <div className="bg-white text-slate-800 px-5 py-4 rounded-2xl shadow-xl mt-8 sm:mt-12 relative max-w-sm sm:max-w-md w-full">
             <div className="absolute -left-2 top-4 w-4 h-4 bg-white rotate-45" />
-            
+
             <div className="flex justify-between items-end border-b border-slate-200 pb-2 mb-2">
               <h2 className="font-black text-lg text-slate-900 leading-tight uppercase truncate">
                 {country.name}
@@ -198,20 +195,24 @@ export default function HomePage() {
               <p className="text-sm font-bold italic text-slate-400 leading-snug">Sem lema definido</p>
             )}
           </div>
-          
+
         </div>
       </div>
 
       {/* CONTEÚDO DA PÁGINA */}
       <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto px-4 sm:px-6">
 
+        {/* ✅ Saudação em 2 linhas fixas */}
         <div className="flex items-center gap-3 px-1 animate-in fade-in slide-in-from-left-4 duration-500">
-          <div className="w-1.5 h-10 bg-primary rounded-full shadow-[0_0_10px_rgba(59,130,246,0.6)]" />
-          <div className="flex flex-col">
-            <h1 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight flex items-center gap-2">
-              Bem-vindo, <span className="text-primary drop-shadow-[0_0_8px_rgba(59,130,246,0.4)]">{country.name}</span> 👋
+          <div className="w-1.5 h-10 bg-primary rounded-full shadow-[0_0_10px_rgba(59,130,246,0.6)] shrink-0" />
+          <div className="flex flex-col min-w-0">
+            <h1 className="text-lg sm:text-2xl font-black uppercase tracking-tight leading-tight flex flex-col">
+              <span className="text-white">Boa Tarde,</span>
+              <span className="text-primary drop-shadow-[0_0_8px_rgba(59,130,246,0.4)] break-words">
+                {country.name}
+              </span>
             </h1>
-            <p className="text-[10px] text-white/40 font-mono tracking-widest uppercase mt-0.5">
+            <p className="text-[10px] text-white/40 font-mono tracking-widest uppercase mt-1">
               Painel de Controle • Visão Geral
             </p>
           </div>
@@ -223,7 +224,6 @@ export default function HomePage() {
 
         <Divider />
 
-        {/* CARROSSEL DE ESTATÍSTICAS (Agora como faixa no mobile) */}
         {stats && !loadingWorld ? (
           <WorldStatsCarousel stats={stats} />
         ) : (
@@ -260,7 +260,7 @@ export default function HomePage() {
                 </span>
               )}
             </div>
-            
+
             <button onClick={() => setShowBriefingModal(true)} className="text-[10px] font-bold text-primary hover:text-primary-light transition-colors flex items-center gap-1 bg-primary/10 hover:bg-primary/20 px-3 py-1.5 rounded-full uppercase tracking-wider">
               Ver Todas <ArrowRight size={12} />
             </button>
@@ -367,7 +367,7 @@ export default function HomePage() {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 p-5 border-b border-surface-border bg-surface-card">
               <div className="flex items-center gap-2">
                 <BellRing className="text-primary" size={24} />
-                <h2 className="text-white font-bold text-xl">Briefing</h2> 
+                <h2 className="text-white font-bold text-xl">Briefing</h2>
                 {unreadCount > 0 && (
                   <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-bold ml-2">
                     {unreadCount} novas
@@ -413,8 +413,8 @@ function StatsSkeleton() {
   return (
     <div className="px-1">
       <div className="h-3 w-32 bg-surface-input border border-surface-border rounded mb-3 animate-pulse" />
-      <div className="bg-surface-card border border-surface-border rounded-lg p-4 grid grid-cols-3 gap-2 shadow-lg">
-        {[1,2,3].map(i => (
+      <div className="bg-surface-card border border-surface-border rounded-lg p-4 grid grid-cols-4 gap-2 shadow-lg">
+        {[1, 2, 3, 4].map(i => (
           <div key={i} className="flex flex-col items-center gap-2">
             <div className="h-5 w-12 bg-surface-input rounded animate-pulse" />
             <div className="h-2 w-8 bg-surface-border rounded animate-pulse" />

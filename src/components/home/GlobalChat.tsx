@@ -3,10 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useChat, ChatMessage } from '@/hooks/useChat'
-import { formatTime } from '@/utils/format'
 import {
-  Image, Video, Music, Link2, Send,
-  Mic, Gift, Reply, X, FileText, Paperclip
+  Image, Video, Music, Send,
+  Gift, Reply, X, FileText, Paperclip
 } from 'lucide-react'
 
 import { GiphyFetch } from '@giphy/js-fetch-api'
@@ -14,7 +13,6 @@ import { Grid } from '@giphy/react-components'
 
 const gf = new GiphyFetch(process.env.NEXT_PUBLIC_GIPHY_API_KEY || '')
 
-// ─── HORA RELATIVA PARA O CHAT ─────────────────────────────
 function formatChatTime(dateString: string) {
   const date = new Date(dateString)
   const now = new Date()
@@ -33,7 +31,6 @@ function formatChatTime(dateString: string) {
   return `${Math.floor(diffDays / 365)}a`
 }
 
-// ─── PREVIEW DE MENSAGEM (TEXTO OU TIPO DE MÍDIA) ──────────
 function getMessagePreview(
   msg: { content?: string | null; media_type?: string | null } | null | undefined
 ) {
@@ -48,7 +45,6 @@ function getMessagePreview(
   return '[Mídia]'
 }
 
-// ─── COMPONENTE DE PRÉVIA DE LINK ──────────────────────────
 function LinkPreview({ url }: { url: string }) {
   const [preview, setPreview] = useState<{
     title?: string
@@ -183,7 +179,7 @@ export default function GlobalChat() {
     setReplyTo(msg)
     inputRef.current?.focus()
   }
-  
+
   function cancelReply() { setReplyTo(null) }
 
   function openFileSelector(accept: string) {
@@ -212,10 +208,8 @@ export default function GlobalChat() {
         <p className="text-xs font-bold tracking-widest text-white uppercase">Chat Global</p>
       </div>
 
-      {/* ✅ Container Principal Sólido */}
       <div className="bg-surface-card rounded-xl overflow-hidden border border-surface-border shadow-lg">
-        
-        {/* Área de Mensagens */}
+
         <div className="h-[calc(100dvh-280px)] overflow-y-auto p-3 flex flex-col gap-2 scroll-smooth custom-scrollbar">
           {loading && <div className="flex-1 flex items-center justify-center text-white/40 text-[10px] font-mono uppercase tracking-widest">Carregando...</div>}
           {!loading && messages.length === 0 && <div className="flex-1 flex items-center justify-center text-white/30 text-[10px] font-mono uppercase tracking-widest">Nenhuma mensagem ainda. Seja o primeiro!</div>}
@@ -223,7 +217,6 @@ export default function GlobalChat() {
           <div ref={bottomRef} />
         </div>
 
-        {/* Banner de Resposta */}
         {replyTo && (
           <div className="border-t border-surface-border bg-surface-input px-3 py-2 flex items-center justify-between">
             <div className="flex flex-col min-w-0">
@@ -241,10 +234,8 @@ export default function GlobalChat() {
           </div>
         )}
 
-        {/* Área de Input e Ações */}
         <div className="border-t border-surface-border p-2 flex flex-col gap-2 bg-surface-card">
-          
-          {/* Preview de GIF */}
+
           {selectedGif && (
             <div className="relative bg-surface-input border border-surface-border rounded-lg overflow-hidden max-h-32 max-w-full">
               <img src={selectedGif.url} alt="GIF" className="w-full h-full object-contain max-h-32" />
@@ -257,7 +248,6 @@ export default function GlobalChat() {
             </div>
           )}
 
-          {/* Preview de Arquivo */}
           {mediaPreview && (
             <div className="relative bg-surface-input border border-surface-border rounded-lg overflow-hidden max-h-32 max-w-full">
               <img src={mediaPreview} alt="Preview" className="w-full h-full object-contain max-h-32" />
@@ -317,9 +307,9 @@ export default function GlobalChat() {
 
             <div className="flex-1" />
 
-            <button 
-              onClick={handleSend} 
-              disabled={(!text.trim() && !selectedFile && !selectedGif) || sending} 
+            <button
+              onClick={handleSend}
+              disabled={(!text.trim() && !selectedFile && !selectedGif) || sending}
               className="bg-primary hover:bg-primary-dark disabled:opacity-30 transition-colors text-white rounded-md p-2 shadow-lg shadow-primary/20"
             >
               <Send size={16} />
@@ -340,7 +330,6 @@ export default function GlobalChat() {
         </div>
       </div>
 
-      {/* ─── MODAL DE GIF ────────────────────────────────────── */}
       {showGifModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-surface-card border border-surface-border rounded-xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-2xl">
@@ -405,7 +394,6 @@ export default function GlobalChat() {
   )
 }
 
-// ── COMPONENTE DE MENSAGEM ──
 function MessageBubble({ msg, onReply }: { msg: ChatMessage; onReply: (msg: ChatMessage) => void }) {
   const urlRegex = /(https?:\/\/[^\s]+)/g
   const links: string[] = []
@@ -414,7 +402,7 @@ function MessageBubble({ msg, onReply }: { msg: ChatMessage; onReply: (msg: Chat
     links.push(match[0])
   }
 
-  let contentParts: string[] = []
+  const contentParts: string[] = []
   let lastIndex = 0
   urlRegex.lastIndex = 0
   let m
@@ -431,16 +419,13 @@ function MessageBubble({ msg, onReply }: { msg: ChatMessage; onReply: (msg: Chat
     contentParts.push(msg.content.substring(lastIndex))
   }
 
-  const userData = msg.country?.users;
-  const flagUrl = Array.isArray(userData) ? userData[0]?.flag_url : userData?.flag_url;
-  
-  // ✅ Link Seguro, sem uso de 'as any'
+  // ✅ Flag direto de countries.flag_url (sem users)
+  const flagUrl = msg.country?.flag_url ?? null
   const countryLink = `/game/pais/${msg.country?.slug || msg.country?.id}`
 
   return (
     <div className="flex items-start gap-2 group hover:bg-surface-input rounded-lg px-2 py-1.5 transition-colors border border-transparent hover:border-surface-border">
-      
-      {/* ✅ Avatar com Link */}
+
       <Link href={countryLink} className="w-8 h-8 rounded-full overflow-hidden border border-surface-border shrink-0 mt-0.5 flex items-center justify-center bg-surface-input hover:border-primary transition-colors">
         {flagUrl ? (
           <img
@@ -455,7 +440,6 @@ function MessageBubble({ msg, onReply }: { msg: ChatMessage; onReply: (msg: Chat
 
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline gap-2 flex-wrap">
-          {/* ✅ Nome com Link */}
           <Link href={countryLink} className="text-[11px] font-bold text-white uppercase tracking-wider truncate max-w-[150px] hover:text-primary transition-colors hover:underline">
             {msg.country?.name ?? 'Desconhecido'}
           </Link>

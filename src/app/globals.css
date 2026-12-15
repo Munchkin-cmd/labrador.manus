@@ -172,3 +172,11 @@
 .animate-soft-pulse {
   animation: soft-pulse 2s ease-in-out infinite;
 }
+
+@keyframes banner-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.animate-banner-fade {
+  animation: banner-fade 1s ease-in-out;
+}

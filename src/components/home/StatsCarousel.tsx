@@ -6,12 +6,11 @@ import { formatMoney, formatNumber, formatPopulation } from '@/utils/format'
 interface WorldProps { stats: WorldStats }
 
 export function WorldStatsCarousel({ stats }: WorldProps) {
-  // ✅ Removido "Países"
   const statsList = [
-    { label: 'Dinheiro',    value: formatMoney(stats.total_money) },
-    { label: 'População',   value: formatPopulation(stats.total_population) },
-    { label: 'Ativos',      value: formatNumber(stats.active_countries) },
-    { label: 'Edifícios',   value: formatNumber(stats.total_buildings) },
+    { label: 'Dinheiro',  value: formatMoney(stats.total_money) },
+    { label: 'População', value: formatPopulation(stats.total_population) },
+    { label: 'Ativos',    value: formatNumber(stats.active_countries) },
+    { label: 'Edifícios', value: formatNumber(stats.total_buildings) },
   ]
 
   return (
@@ -23,15 +22,14 @@ export function WorldStatsCarousel({ stats }: WorldProps) {
         </p>
       </div>
 
-      {/* ✅ LAYOUT FAIXA (FLEX) COM SCROLL NO MOBILE, GRID NO PC */}
-      <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg hover:border-primary/30 transition-colors overflow-x-auto custom-scrollbar">
-        <div className="flex md:grid md:grid-cols-4 gap-6 md:gap-4 min-w-max md:min-w-0">
+      <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg hover:border-primary/30 transition-colors">
+        <div className="grid grid-cols-4 gap-2 sm:gap-4 w-full">
           {statsList.map((stat, i) => (
-            <div key={i} className="flex flex-col items-center justify-center text-center">
-              <span className="text-sm font-black font-mono tracking-tight text-yellow-400 drop-shadow-md whitespace-nowrap">
+            <div key={i} className="flex flex-col items-center justify-center text-center min-w-0">
+              <span className="text-[11px] sm:text-sm font-black font-mono tracking-tight text-yellow-400 drop-shadow-md whitespace-nowrap">
                 {stat.value}
               </span>
-              <span className="text-white/40 text-[9px] font-bold font-mono uppercase tracking-widest mt-1 whitespace-nowrap">
+              <span className="text-white/40 text-[8px] sm:text-[9px] font-bold font-mono uppercase tracking-widest mt-1 whitespace-nowrap">
                 {stat.label}
               </span>
             </div>
