@@ -30,6 +30,8 @@ type CountryVisual = {
   color: string | null
   id?: string | null
   slug?: string | null
+  countryId?: string | null
+  countrySlug?: string | null
 }
 
 type CountryColorRow = {
@@ -71,12 +73,13 @@ interface DynamicMapProps {
   regionIdsByMapKey?: Record<string, string>
   regionNamesByMapKey?: Record<string, string>
   regionCoatUrlsByMapKey?: Record<string, string | null>
+  regionCountryIdsByMapKey?: Record<string, string | null>
   countryImageUrlsByMapKey?: Record<string, string | null>
   countryIdsByMapKey?: Record<string, string | null>
   countrySlugsByMapKey?: Record<string, string | null>
   territoryVisualsByMapKey?: Record<
     string,
-    { name: string; color: string | null }
+    { name: string; color: string | null; countryId?: string | null; countrySlug?: string | null }
   >
 }
 
@@ -295,6 +298,7 @@ export default function DynamicMap({
   regionIdsByMapKey = {},
   regionNamesByMapKey = {},
   regionCoatUrlsByMapKey = {},
+  regionCountryIdsByMapKey = {},
   countryImageUrlsByMapKey = {},
   countryIdsByMapKey = {},
   countrySlugsByMapKey = {},
@@ -348,6 +352,8 @@ export default function DynamicMap({
           color: country.color,
           id: String(country.id),
           slug: country.slug,
+          countryId: String(country.id),
+          countrySlug: country.slug,
         })
       }
 
@@ -371,6 +377,8 @@ export default function DynamicMap({
           color: country.color,
           id: String(country.id),
           slug: country.slug,
+          countryId: String(country.id),
+          countrySlug: country.slug,
         }
         if (country.slug) {
           visualsByCode[country.slug.trim().toUpperCase()] = visual
@@ -510,13 +518,11 @@ export default function DynamicMap({
   const externalFilterActive =
     isFilterActive && filteredCountryNames.length > 0
 
-  // Nomes do filtro externo normalizados (sem acento, upper)
   const filteredNamesNormalized = useMemo(
     () => new Set(filteredCountryNames.map(normalizeText)),
     [filteredCountryNames],
   )
 
-  // Set de mapKeys que correspondem ao filtro externo
   const externalFilterMapKeys = useMemo(() => {
     const keys = new Set<string>()
     if (!externalFilterActive) return keys
@@ -560,23 +566,39 @@ export default function DynamicMap({
         )
         const territory = effectiveTerritoryVisuals[mapKey]
         const regionId = regionIdsByMapKey[mapKey] ?? null
+        const regionCountryId = regionCountryIdsByMapKey[mapKey] ?? null
+
+        const countryId =
+          regionCountryId ??
+          countryIdsByMapKey[mapKey] ??
+          country?.countryId ??
+          country?.id ??
+          territory?.countryId ??
+          null
+
+        const countrySlug =
+          countrySlugsByMapKey[mapKey] ??
+          country?.countrySlug ??
+          country?.slug ??
+          territory?.countrySlug ??
+          null
+
         const regionName =
           regionNamesByMapKey[mapKey] ||
           country?.name ||
           territory?.name ||
           properties.mapName
-        const countryId =
-          countryIdsByMapKey[mapKey] ?? country?.id ?? null
-        const countrySlug =
-          countrySlugsByMapKey[mapKey] ?? country?.slug ?? null
+
+        const countryName =
+          country?.name || territory?.name || properties.mapName
+
         const coatOfArmsUrl = regionCoatUrlsByMapKey[mapKey] ?? null
         const countryImageUrl = countryImageUrlsByMapKey[mapKey] ?? null
 
         const nextSelection: MapSelection = {
           mapKey,
           regionName,
-          countryName:
-            country?.name || territory?.name || properties.mapName,
+          countryName,
           regionId,
           countryId,
           countrySlug,
@@ -686,7 +708,6 @@ export default function DynamicMap({
             }
 
             if (!isVisible) {
-              // Não-filtrado: mantém a cor original, mas opaco/escuro
               return {
                 color: '#0f2b3d',
                 weight: 0.5,
@@ -696,7 +717,6 @@ export default function DynamicMap({
               }
             }
 
-            // Filtrado ou sem filtro: destaque, cor original cheia
             return {
               color: externalFilterActive || filterActive ? '#f1f5f9' : '#203746',
               weight: externalFilterActive || filterActive ? 1.4 : 0.9,

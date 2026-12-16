@@ -45,12 +45,12 @@ export function useEco() {
   const [catalog, setCatalog] = useState<BuildingCatalog[]>([])
   const [economy, setEconomy] = useState<Economy | null>(null)
   const [countryData, setCountryData] = useState<Country | null>(null)
-  
+
   const [militaryProduction, setMilitaryProduction] = useState<MilitaryProduction[]>([])
   const [equipmentCatalog, setEquipmentCatalog] = useState<EquipmentCatalogRow[]>([])
-  
+
   const [economyRpc, setEconomyRpc] = useState<any>(null)
-  
+
   const [error, setError] = useState<string | null>(null)
 
   const fetchingRef = useRef(false)
@@ -94,7 +94,7 @@ export function useEco() {
       if (bRes.error) throw bRes.error
       if (prodRes.error) throw prodRes.error
       if (eqCatRes.error) throw eqCatRes.error
-      
+
       if (rpcRes.error) throw new Error(rpcRes.error.message)
       if (!rpcRes.data) throw new Error('A RPC de economia não retornou dados.')
 
@@ -102,7 +102,7 @@ export function useEco() {
       setCountryData(cRes.data || null)
       setRegions(rRes.data || [])
       setCatalog(catRes.data || [])
-      
+
       const bWithCat: Building[] = (bRes.data || []).map((building: BuildingRow) => {
         const catalogItem = (catRes.data || []).find(c => c.type === building.building_type)
         const region = (rRes.data || []).find(r => r.id === building.region_id)
@@ -114,7 +114,7 @@ export function useEco() {
         const equip = (eqCatRes.data || []).find(e => e.type === prod.unit_type)
         return { ...prod, equipment_catalog: equip }
       })
-      
+
       setMilitaryProduction(prodWithCat)
       setEquipmentCatalog(eqCatRes.data || [])
       setEconomyRpc(rpcRes.data)
@@ -168,13 +168,7 @@ export function useEco() {
     if (!countryId) return { success: false, error: 'País não encontrado' }
 
     try {
-      const buildingsInRegionCategory = buildings.filter(b => b.region_id === regionId && b.building_type === buildingType)
-      const currentQty = buildingsInRegionCategory.reduce((acc, b) => acc + Number(b.quantity || 1), 0)
-
-      if (currentQty + quantity > 7) {
-        return { success: false, error: `Limite de 7 edifícios por região. Você já tem ${currentQty}.` }
-      }
-
+      // ✅ Limite de 7 por região removido — agora não há checagem no client.
       const { data, error } = await supabase.rpc('construct_building', {
         p_country_id: countryId,
         p_region_id: regionId,

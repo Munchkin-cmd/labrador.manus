@@ -57,6 +57,32 @@ interface DiplomacyInfo {
   trade: boolean
 }
 
+interface MapSelection {
+  mapKey: string
+  regionName: string
+  countryName: string
+  regionId: string | null
+  countryId: string | null
+  countrySlug: string | null
+  coatOfArmsUrl: string | null
+  countryImageUrl: string | null
+  regionHref: string | null
+  countryHref: string | null
+}
+
+type TerritoryVisualEntry = {
+  name: string
+  color: string | null
+  countryId: string
+  countrySlug: string | null
+}
+
+function isTerritoryEntry(
+  entry: [string, TerritoryVisualEntry] | null
+): entry is [string, TerritoryVisualEntry] {
+  return entry !== null
+}
+
 export default function MapaTestPage() {
   const { user, country: myCountry } = useAuthStore()
 
@@ -275,9 +301,25 @@ export default function MapaTestPage() {
     regionName: string,
     countryName: string,
     regionImageUrl?: string | null,
-    regionId?: string | null
+    regionId?: string | null,
+    selection?: MapSelection
   ) => {
-    const pais = countries.find((c) => c.name === countryName)
+    let pais: CountryInfo | undefined
+
+    if (selection?.countryId) {
+      pais = countries.find((c) => String(c.id) === String(selection.countryId))
+    }
+    if (!pais && selection?.countrySlug) {
+      pais = countries.find((c) => c.slug === selection.countrySlug)
+    }
+    if (!pais && regionId) {
+      const reg = regionMapInfo.find((r) => r.id === regionId)
+      if (reg) pais = countries.find((c) => c.id === reg.country_id)
+    }
+    if (!pais && countryName) {
+      pais = countries.find((c) => c.name === countryName)
+    }
+
     if (pais) setSelected(pais)
     setSelectedRegion(regionName)
     setSelectedRegionId(regionId || null)
@@ -330,24 +372,44 @@ export default function MapaTestPage() {
     [regionMapInfo]
   )
 
-  const territoryVisualsByMapKey = useMemo(
+  const regionCountryIdsByMapKey = useMemo(
     () =>
       Object.fromEntries(
-        territoryMapInfo
-          .filter((t) => t.map_key && t.owner_country_id != null)
-          .map((t) => {
-            const country = countries.find((c) => c.id === t.owner_country_id)
-            return country
-              ? [t.map_key as string, { name: country.name, color: country.color }]
-              : null
-          })
-          .filter(
-            (entry): entry is [string, { name: string; color: string | null }] =>
-              Boolean(entry)
-          )
+        regionMapInfo
+          .filter((r) => r.map_key)
+          .map((r) => [r.map_key as string, String(r.country_id)])
       ),
-    [countries, territoryMapInfo]
+    [regionMapInfo]
   )
+
+  const territoryVisualsByMapKey = useMemo(() => {
+    const regionKeys = new Set(
+      regionMapInfo.filter((r) => r.map_key).map((r) => r.map_key as string)
+    )
+
+    const entries: Array<[string, TerritoryVisualEntry] | null> = territoryMapInfo
+      .filter(
+        (t) =>
+          t.map_key &&
+          t.owner_country_id != null &&
+          !regionKeys.has(t.map_key)
+      )
+      .map((t) => {
+        const country = countries.find((c) => c.id === t.owner_country_id)
+        if (!country) return null
+        return [
+          t.map_key as string,
+          {
+            name: country.name,
+            color: country.color,
+            countryId: String(country.id),
+            countrySlug: country.slug,
+          },
+        ] as [string, TerritoryVisualEntry]
+      })
+
+    return Object.fromEntries(entries.filter(isTerritoryEntry))
+  }, [countries, regionMapInfo, territoryMapInfo])
 
   const toggleFilter = (
     setter: React.Dispatch<React.SetStateAction<string[]>>,
@@ -650,6 +712,7 @@ export default function MapaTestPage() {
           regionIdsByMapKey={regionIdsByMapKey}
           regionNamesByMapKey={regionNamesByMapKey}
           regionCoatUrlsByMapKey={regionCoatUrlsByMapKey}
+          regionCountryIdsByMapKey={regionCountryIdsByMapKey}
           territoryVisualsByMapKey={territoryVisualsByMapKey}
         />
       </div>

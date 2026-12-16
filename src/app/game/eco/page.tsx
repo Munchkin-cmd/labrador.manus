@@ -4,14 +4,13 @@ import { useState, useEffect } from 'react'
 import { useEco } from '@/hooks/useEco'
 import { supabase } from '@/lib/supabase/client'
 import { formatNumber, formatMoney } from '@/utils/format'
-import { 
-  Banknote, Coins, Pickaxe, Factory, Droplet, Flame, Trees, Atom, 
-  Wheat, Zap, Droplets, Box, Shield, Plane, Bot, Rocket, Radiation, 
+import {
+  Banknote, Coins, Pickaxe, Factory, Droplet, Flame, Trees, Atom,
+  Wheat, Zap, Droplets, Box, Shield, Plane, Bot, Rocket, Radiation,
   Anchor, Ship, User, Clock, AlertTriangle, BarChart3, Mountain, TreePine,
-  Plus, X, Loader2, Info, Hammer, Trash2
+  X, Loader2, Info, Hammer, Trash2
 } from 'lucide-react'
 
-// ✅ CORES DINÂMICAS
 const getBiomeColor = (biome: string) => {
   const b = biome.toLowerCase()
   if (b.includes('deserto')) return 'text-yellow-500 bg-yellow-500/10 border-yellow-500/30'
@@ -30,12 +29,25 @@ const getReliefColor = (relief: string) => {
   return 'text-gray-400 bg-gray-500/10 border-gray-500/30'
 }
 
+function fmtPct(n: number) {
+  const p = Math.round((n - 1) * 100)
+  return `${p >= 0 ? '+' : ''}${p}%`
+}
+
+function fmtMul(n: number) {
+  return `x${n.toFixed(2).replace('.', ',')}`
+}
+
+// Um par (base, final) só é "diferente" se o final arredondado não bater
+function different(base: number, final: number) {
+  return Math.floor(Number(final ?? 0)) !== Math.floor(Number(base ?? 0))
+}
+
 export default function ControlePage() {
   const { economy, buildings, countryData, economyRpc, regions, catalog, loading, error, getBuildingPreview, buildBuilding, demolishBuilding } = useEco()
   const [military, setMilitary] = useState<any>(null)
   const [timeLeft, setTimeLeft] = useState('05:00')
 
-  // ✅ ESTADOS DO MODAL DE CONSTRUÇÃO
   const [showBuildModal, setShowBuildModal] = useState(false)
   const [selectedRegionId, setSelectedRegionId] = useState('')
   const [selectedBuildingType, setSelectedBuildingType] = useState('')
@@ -44,7 +56,6 @@ export default function ControlePage() {
   const [loadingPreview, setLoadingPreview] = useState(false)
   const [isBuilding, setIsBuilding] = useState(false)
 
-  // ✅ ESTADOS DO MODAL DE DEMOLIÇÃO
   const [showDemolishModal, setShowDemolishModal] = useState(false)
   const [demolishRegionId, setDemolishRegionId] = useState('')
   const [demolishBuildingType, setDemolishBuildingType] = useState('')
@@ -54,57 +65,41 @@ export default function ControlePage() {
   useEffect(() => {
     async function fetchData() {
       if (!countryData?.id) return
-      
       const { data: milData } = await supabase.from('military').select('*').eq('country_id', countryData.id).maybeSingle()
       setMilitary(milData)
     }
     fetchData()
   }, [countryData?.id])
 
-  // ⏱️ Timer do Ciclo
   useEffect(() => {
     const updateTimer = () => {
       const now = new Date()
       const secondsIntoHour = now.getMinutes() * 60 + now.getSeconds()
-      const cycleDuration = 5 * 60 
+      const cycleDuration = 5 * 60
       const secondsLeft = cycleDuration - (secondsIntoHour % cycleDuration)
-      
       const mins = Math.floor(secondsLeft / 60)
       const secs = secondsLeft % 60
-      
       setTimeLeft(`${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`)
     }
-
     updateTimer()
     const interval = setInterval(updateTimer, 1000)
     return () => clearInterval(interval)
   }, [])
 
-  // ✅ BUSCA O PREVIEW QUANDO MUDA REGIÃO/PRÉDIO/QTD
   useEffect(() => {
     async function fetchPreview() {
       if (!showBuildModal || !selectedRegionId || !selectedBuildingType) {
         setBuildingPreview(null)
         return
       }
-      
       setLoadingPreview(true)
       const qty = Number(buildingQuantity) || 1
       const result = await getBuildingPreview(selectedRegionId, selectedBuildingType, qty)
-      
-      if (result && result.success) {
-        setBuildingPreview(result)
-      } else {
-        setBuildingPreview(null)
-      }
+      if (result && result.success) setBuildingPreview(result)
+      else setBuildingPreview(null)
       setLoadingPreview(false)
     }
-    
-    // Timer para não fazer requests a cada tecla
-    const timeoutId = setTimeout(() => {
-      fetchPreview()
-    }, 300)
-
+    const timeoutId = setTimeout(() => { fetchPreview() }, 300)
     return () => clearTimeout(timeoutId)
   }, [showBuildModal, selectedRegionId, selectedBuildingType, buildingQuantity, getBuildingPreview])
 
@@ -112,11 +107,9 @@ export default function ControlePage() {
     if (!selectedRegionId || !selectedBuildingType) return
     const qty = Number(buildingQuantity) || 1
     if (qty < 1) return
-    
     setIsBuilding(true)
     const res = await buildBuilding(selectedRegionId, selectedBuildingType, qty)
     setIsBuilding(false)
-    
     if (res.success) {
       setShowBuildModal(false)
       setSelectedRegionId('')
@@ -132,17 +125,15 @@ export default function ControlePage() {
     if (!demolishRegionId || !demolishBuildingType) return
     const qty = Number(demolishQuantity) || 1
     if (qty < 1) return
-    
     setIsDemolishing(true)
     const res = await demolishBuilding(demolishRegionId, demolishBuildingType, qty)
     setIsDemolishing(false)
-    
     if (res.success) {
       setShowDemolishModal(false)
       setDemolishRegionId('')
       setDemolishBuildingType('')
       setDemolishQuantity(1)
-      alert('✅ Edifício demolidor com sucesso!')
+      alert('✅ Edifício demolido com sucesso!')
     } else {
       alert(`❌ ${res.error}`)
     }
@@ -210,8 +201,7 @@ export default function ControlePage() {
 
   return (
     <div className="flex flex-col gap-6 pb-10 px-4 sm:px-6 pt-68 max-w-5xl mx-auto w-full relative">
-      
-      {/* TÍTULO */}
+
       <div className="flex items-center gap-2 mb-2 pl-1 w-full mt-2">
         <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
         <div className="text-xs font-bold text-white uppercase tracking-widest flex items-center gap-2">
@@ -219,15 +209,14 @@ export default function ControlePage() {
         </div>
       </div>
 
-      {/* BOTÕES CONSTRUIR E DEMOLIR */}
       <div className="flex flex-col gap-2">
-        <button 
+        <button
           onClick={() => setShowBuildModal(true)}
           className="w-full bg-primary hover:bg-primary-light text-white font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-lg text-sm"
         >
           <Hammer size={18} /> CONSTRUIR EDIFÍCIO
         </button>
-        <button 
+        <button
           onClick={() => setShowDemolishModal(true)}
           className="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-lg text-sm"
         >
@@ -235,7 +224,6 @@ export default function ControlePage() {
         </button>
       </div>
 
-      {/* TERRENOS (CORES E SEM LABELS) */}
       <div className="flex justify-center gap-2 flex-wrap mt-2">
         {uniqueBiomes.length > 0 && (
           <div className="flex gap-2 flex-wrap justify-center">
@@ -267,7 +255,6 @@ export default function ControlePage() {
         )}
       </div>
 
-      {/* ALERTAS GLOBAIS */}
       {hasParalyzedBuildings && (
         <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3 rounded-lg text-[11px] font-mono font-bold uppercase tracking-widest text-center flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(239,68,68,0.2)] animate-pulse mt-2">
           <AlertTriangle size={18} /> ALERTA: VOCÊ TEM {paralyzedBuildings.length} EDIFÍCIOS PARALISADOS!
@@ -278,21 +265,19 @@ export default function ControlePage() {
           <Zap size={18} /> AVISO: USINAS PARALISADAS NÃO ESTÃO GERANDO ENERGIA!
         </div>
       )}
-      
+
       {globalPollution > 0 && (
         <div className={`p-3 rounded-lg text-[11px] font-mono font-bold uppercase tracking-widest text-center flex items-center justify-center gap-2 border ${globalPollution > 50 ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-orange-500/10 border-orange-500/30 text-orange-400'}`}>
           <AlertTriangle size={18} /> A poluição está reduzindo sua produção e lucro em {(100 - (pollutionPenalty * 100)).toFixed(1)}%.
         </div>
       )}
 
-      {/* TIMER E ARMAZÉM */}
       <div>
         <div className="flex items-center justify-between mb-3 pl-1">
           <div className="flex items-center gap-2">
             <div className="w-1 h-3 bg-primary/60 rounded-full" />
             <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest font-mono">Armazém de Recursos</p>
           </div>
-          
           <div className="flex items-center gap-1.5 bg-surface-input border border-surface-border px-2.5 py-1 rounded-md text-primary font-mono text-xs font-bold shadow-inner">
             <Clock size={14} /> <span>{timeLeft}</span>
           </div>
@@ -304,7 +289,6 @@ export default function ControlePage() {
         </div>
       </div>
 
-      {/* EQUIPAMENTOS MILITARES */}
       <div>
         <div className="flex items-center gap-2 mb-3 pl-1">
           <div className="w-1 h-3 bg-primary/60 rounded-full" />
@@ -321,7 +305,7 @@ export default function ControlePage() {
       {showBuildModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl">
-            
+
             <div className="flex justify-between items-center p-4 border-b border-surface-border">
               <h3 className="text-white font-bold text-lg flex items-center gap-2">
                 <Hammer size={20} className="text-primary" /> Construir Edifício
@@ -330,14 +314,14 @@ export default function ControlePage() {
                 <X size={20} />
               </button>
             </div>
-            
+
             <div className="p-4 overflow-y-auto flex flex-col gap-4 custom-scrollbar">
-              
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-3">
                   <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região de Construção</label>
-                  <select 
-                    className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
+                  <select
+                    className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none"
                     value={selectedRegionId}
                     onChange={e => {
                       setSelectedRegionId(e.target.value)
@@ -350,9 +334,9 @@ export default function ControlePage() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Edifício</label>
-                  <select 
-                    disabled={!selectedRegionId} 
-                    className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50" 
+                  <select
+                    disabled={!selectedRegionId}
+                    className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50"
                     value={selectedBuildingType}
                     onChange={e => setSelectedBuildingType(e.target.value)}
                   >
@@ -364,232 +348,129 @@ export default function ControlePage() {
                 </div>
                 <div>
                   <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Qtd.</label>
-                  <input 
-                    type="number" 
-                    min={1} 
-                    placeholder="1" 
+                  <input
+                    type="number"
+                    min={1}
+                    placeholder="1"
                     value={buildingQuantity}
                     onChange={e => setBuildingQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
+                    className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none"
                   />
                 </div>
               </div>
 
               {loadingPreview ? (
                 <div className="flex justify-center py-6"><Loader2 size={24} className="animate-spin text-primary" /></div>
-              ) : buildingPreview && (
-                <div className="bg-black/40 border border-white/10 rounded-xl p-4 flex flex-col md:flex-row gap-4 mt-2">
-                  {buildingPreview.image_url && (
-                    <div className="w-full md:w-1/3 h-32 rounded-lg overflow-hidden shrink-0 bg-black/50 border border-white/5">
-                      <img src={buildingPreview.image_url} alt={buildingPreview.name} className="w-full h-full object-cover" />
-                    </div>
-                  )}
-                  <div className="flex flex-col flex-1">
-                    <h4 className="text-white font-bold text-lg mb-1">{buildingPreview.name}</h4>
-                    <div className="text-[10px] text-primary/80 font-mono uppercase tracking-wider mb-3">
-                      {buildingPreview.category} • Já construídos: {buildingPreview.existing_qty}
-                    </div>
-                    
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs font-mono">
-                      {buildingPreview.cost_money > 0 && (
-                        <div className="flex justify-between text-white/60 col-span-2 sm:col-span-1">
-                          <span>Dinheiro:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatMoney(buildingPreview.cost_money)}</span>
-                                <span className="text-green-400 font-bold">{formatMoney(buildingPreview.final_money)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatMoney(buildingPreview.cost_money)}</span>
-                            )}
-                          </span>
+              ) : buildingPreview && (() => {
+                const prog = Number(buildingPreview.progressive_multiplier ?? 1)
+                const infl = Number(buildingPreview.inflation_multiplier ?? 1)
+                const existing = Number(buildingPreview.existing_qty ?? 0)
+                return (
+                  <div className="bg-black/40 border border-white/10 rounded-xl p-4 flex flex-col gap-4">
+
+                    {/* Topo: imagem + nome + QTD */}
+                    <div className="flex flex-col md:flex-row gap-4 relative">
+                      {buildingPreview.image_url && (
+                        <div className="w-full md:w-1/3 h-32 rounded-lg overflow-hidden shrink-0 bg-black/50 border border-white/5">
+                          <img src={buildingPreview.image_url} alt={buildingPreview.name} className="w-full h-full object-cover" />
                         </div>
                       )}
-                      {buildingPreview.cost_gold > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Ouro:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_gold)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_gold)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_gold)}</span>
-                            )}
-                          </span>
+
+                      {/* ✅ BADGE QTD (já construídos) */}
+                      <div className="absolute top-1 right-1 bg-black/70 border border-white/15 rounded-md px-2 py-1 text-[10px] font-mono font-bold text-white/80 backdrop-blur-sm">
+                        QTD: <span className="text-primary">{existing}</span>
+                      </div>
+
+                      <div className="flex flex-col flex-1 min-w-0">
+                        <h4 className="text-white font-bold text-lg mb-1">{buildingPreview.name}</h4>
+                        <div className="text-[10px] text-primary/80 font-mono uppercase tracking-wider mb-2">
+                          {buildingPreview.category}
                         </div>
-                      )}
-                      {buildingPreview.cost_food > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Comida:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_food)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_food)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_food)}</span>
-                            )}
-                          </span>
+
+                        {/* ✅ Fatores aplicados (inflação e progressivo) */}
+                        <div className="grid grid-cols-2 gap-2 text-[11px] font-mono mb-3">
+                          <div className="bg-black/40 border border-white/10 rounded px-2 py-1.5 flex flex-col">
+                            <span className="text-white/40 text-[9px] uppercase tracking-widest">Inflação</span>
+                            <span className="text-yellow-300 font-bold">{fmtPct(infl)} <span className="text-white/40 font-normal">({fmtMul(infl)})</span></span>
+                          </div>
+                          <div className="bg-black/40 border border-white/10 rounded px-2 py-1.5 flex flex-col">
+                            <span className="text-white/40 text-[9px] uppercase tracking-widest">Progressivo</span>
+                            <span className="text-blue-300 font-bold">{fmtPct(prog)} <span className="text-white/40 font-normal">({fmtMul(prog)})</span></span>
+                          </div>
                         </div>
-                      )}
-                      {buildingPreview.cost_water > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Água:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_water)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_water)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_water)}</span>
-                            )}
-                          </span>
+
+                        {/* ✅ Custos: base riscado + final ao lado, por recurso */}
+                        <div className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs font-mono">
+                          {buildingPreview.cost_money > 0 && (
+                            <CostRow label="Dinheiro" base={buildingPreview.cost_money} final={buildingPreview.final_money} isMoney />
+                          )}
+                          {buildingPreview.cost_gold > 0 && (
+                            <CostRow label="Ouro" base={buildingPreview.cost_gold} final={buildingPreview.final_gold} />
+                          )}
+                          {buildingPreview.cost_food > 0 && (
+                            <CostRow label="Comida" base={buildingPreview.cost_food} final={buildingPreview.final_food} />
+                          )}
+                          {buildingPreview.cost_water > 0 && (
+                            <CostRow label="Água" base={buildingPreview.cost_water} final={buildingPreview.final_water} />
+                          )}
+                          {buildingPreview.cost_wood > 0 && (
+                            <CostRow label="Madeira" base={buildingPreview.cost_wood} final={buildingPreview.final_wood} />
+                          )}
+                          {buildingPreview.cost_steel > 0 && (
+                            <CostRow label="Aço" base={buildingPreview.cost_steel} final={buildingPreview.final_steel} />
+                          )}
+                          {buildingPreview.cost_iron > 0 && (
+                            <CostRow label="Ferro" base={buildingPreview.cost_iron} final={buildingPreview.final_iron} />
+                          )}
+                          {buildingPreview.cost_coal > 0 && (
+                            <CostRow label="Carvão" base={buildingPreview.cost_coal} final={buildingPreview.final_coal} />
+                          )}
+                          {buildingPreview.cost_oil > 0 && (
+                            <CostRow label="Petróleo" base={buildingPreview.cost_oil} final={buildingPreview.final_oil} />
+                          )}
+                          {buildingPreview.cost_concrete > 0 && (
+                            <CostRow label="Concreto" base={buildingPreview.cost_concrete} final={buildingPreview.final_concrete} />
+                          )}
+                          {buildingPreview.cost_uranium > 0 && (
+                            <CostRow label="Urânio" base={buildingPreview.cost_uranium} final={buildingPreview.final_uranium} />
+                          )}
                         </div>
-                      )}
-                      {buildingPreview.cost_wood > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Madeira:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_wood)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_wood)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_wood)}</span>
-                            )}
-                          </span>
+
+                        <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-2 gap-2 text-[10px] font-mono text-white/50">
+                          {buildingPreview.produces && buildingPreview.produces_qty > 0 && (
+                            <div className="col-span-2 text-blue-400">
+                              Produz: {buildingPreview.produces_qty}x {buildingPreview.produces}
+                            </div>
+                          )}
+                          {buildingPreview.profit_money > 0 && (
+                            <div className="text-green-400">
+                              Lucro: {formatMoney(buildingPreview.profit_money)}/turno
+                            </div>
+                          )}
+                          {buildingPreview.maint_money > 0 && (
+                            <div className="text-red-400">
+                              Manut.: {formatMoney(buildingPreview.maint_money)}/turno
+                            </div>
+                          )}
+                          {buildingPreview.pollution_add > 0 && (
+                            <div className="text-orange-400 col-span-2">
+                              Poluição Adicionada: +{buildingPreview.pollution_add}
+                            </div>
+                          )}
+                          {buildingPreview.pollution_reduce > 0 && (
+                            <div className="text-emerald-400 col-span-2">
+                              Poluição Reduzida: -{buildingPreview.pollution_reduce}
+                            </div>
+                          )}
                         </div>
-                      )}
-                      {buildingPreview.cost_steel > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Aço:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_steel)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_steel)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_steel)}</span>
-                            )}
-                          </span>
-                        </div>
-                      )}
-                      {buildingPreview.cost_iron > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Ferro:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_iron)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_iron)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_iron)}</span>
-                            )}
-                          </span>
-                        </div>
-                      )}
-                      {buildingPreview.cost_coal > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Carvão:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_coal)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_coal)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_coal)}</span>
-                            )}
-                          </span>
-                        </div>
-                      )}
-                      {buildingPreview.cost_oil > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Petróleo:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_oil)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_oil)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_oil)}</span>
-                            )}
-                          </span>
-                        </div>
-                      )}
-                      {buildingPreview.cost_concrete > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Concreto:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_concrete)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_concrete)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_concrete)}</span>
-                            )}
-                          </span>
-                        </div>
-                      )}
-                      {buildingPreview.cost_uranium > 0 && (
-                        <div className="flex justify-between text-white/60">
-                          <span>Urânio:</span>
-                          <span className="flex items-center gap-1">
-                            {buildingPreview.multiplier > 1 ? (
-                              <>
-                                <span className="line-through text-red-400/50">{formatNumber(buildingPreview.cost_uranium)}</span>
-                                <span className="text-green-400 font-bold">{formatNumber(buildingPreview.final_uranium)}</span>
-                              </>
-                            ) : (
-                              <span className="text-green-400 font-bold">{formatNumber(buildingPreview.cost_uranium)}</span>
-                            )}
-                          </span>
-                        </div>
-                      )}
+                      </div>
                     </div>
 
-                    <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-2 gap-2 text-[10px] font-mono text-white/50">
-                      {buildingPreview.produces && buildingPreview.produces_qty > 0 && (
-                        <div className="col-span-2 text-blue-400">
-                          Produz: {buildingPreview.produces_qty}x {buildingPreview.produces}
-                        </div>
-                      )}
-                      {buildingPreview.profit_money > 0 && (
-                        <div className="text-green-400">
-                          Lucro: {formatMoney(buildingPreview.profit_money)}/turno
-                        </div>
-                      )}
-                      {buildingPreview.maint_money > 0 && (
-                        <div className="text-red-400">
-                          Manut.: {formatMoney(buildingPreview.maint_money)}/turno
-                        </div>
-                      )}
-                      {buildingPreview.pollution_add > 0 && (
-                        <div className="text-orange-400 col-span-2">
-                          Poluição Adicionada: +{buildingPreview.pollution_add}
-                        </div>
-                      )}
-                      {buildingPreview.pollution_reduce > 0 && (
-                        <div className="text-emerald-400 col-span-2">
-                          Poluição Reduzida: -{buildingPreview.pollution_reduce}
-                        </div>
-                      )}
-                    </div>
                   </div>
-                </div>
-              )}
+                )
+              })()}
 
-              <button 
+              <button
                 onClick={handleBuild}
                 disabled={!selectedRegionId || !selectedBuildingType || Number(buildingQuantity) < 1 || isBuilding}
                 className="mt-2 w-full bg-primary hover:bg-primary-light disabled:opacity-50 text-white font-bold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
@@ -607,7 +488,7 @@ export default function ControlePage() {
       {showDemolishModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-md flex flex-col shadow-2xl">
-            
+
             <div className="flex justify-between items-center p-4 border-b border-surface-border">
               <h3 className="text-white font-bold text-lg flex items-center gap-2">
                 <Trash2 size={20} className="text-red-500" /> Demolir Edifício
@@ -616,12 +497,12 @@ export default function ControlePage() {
                 <X size={20} />
               </button>
             </div>
-            
+
             <div className="p-4 flex flex-col gap-4">
               <div>
                 <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região</label>
-                <select 
-                  className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
+                <select
+                  className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none"
                   value={demolishRegionId}
                   onChange={e => {
                     setDemolishRegionId(e.target.value)
@@ -632,17 +513,16 @@ export default function ControlePage() {
                   {regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                 </select>
               </div>
-              
+
               <div>
                 <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Edifício</label>
-                <select 
-                  disabled={!demolishRegionId} 
-                  className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50" 
+                <select
+                  disabled={!demolishRegionId}
+                  className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50"
                   value={demolishBuildingType}
                   onChange={e => setDemolishBuildingType(e.target.value)}
                 >
                   <option value="">Selecione o edifício...</option>
-                  {/* Lista apenas os prédios que o jogador JÁ TEM naquela região */}
                   {buildings.filter(b => b.region_id === demolishRegionId).map(b => (
                     <option key={b.id} value={b.building_type}>
                       {b.building_catalog?.name || b.building_type} (Tem: {b.quantity})
@@ -650,25 +530,25 @@ export default function ControlePage() {
                   ))}
                 </select>
               </div>
-              
+
               <div>
                 <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Qtd. a Demolir</label>
-                <input 
-                  type="number" 
-                  min={1} 
-                  placeholder="1" 
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="1"
                   value={demolishQuantity}
                   onChange={e => setDemolishQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                  className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none" 
+                  className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none"
                 />
               </div>
 
               <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-xs text-red-400 mt-2">
-                <p className="font-bold mb-1 flex items-center gap-1"><Info size={14}/> Aviso</p>
+                <p className="font-bold mb-1 flex items-center gap-1"><Info size={14} /> Aviso</p>
                 <p>Ao demolir, <strong>nenhum recurso será reembolsado</strong>. O edifício será destruído, reduzindo a poluição e encerrando seus benefícios.</p>
               </div>
 
-              <button 
+              <button
                 onClick={handleDemolish}
                 disabled={!demolishRegionId || !demolishBuildingType || Number(demolishQuantity) < 1 || isDemolishing}
                 className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-bold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
@@ -688,7 +568,6 @@ export default function ControlePage() {
 
 function ItemCard({ icon, label, value, isMoney = false }: { icon: React.ReactNode; label: string; value?: number; isMoney?: boolean }) {
   const displayValue = isMoney ? formatMoney(Number(value ?? 0)) : formatNumber(Number(value ?? 0))
-
   return (
     <div className="bg-surface-card border border-surface-border rounded-lg p-3.5 flex flex-col gap-1 shadow-lg hover:border-primary/40 transition-colors group">
       <div className="flex items-center justify-between">
@@ -699,6 +578,23 @@ function ItemCard({ icon, label, value, isMoney = false }: { icon: React.ReactNo
       <div className="flex justify-end pt-0.5">
         <span className={`text-sm font-bold font-mono tracking-wider ${isMoney ? 'text-primary' : 'text-white'}`}>{displayValue}</span>
       </div>
+    </div>
+  )
+}
+
+function CostRow({ label, base, final, isMoney = false }: { label: string; base: number; final: number; isMoney?: boolean }) {
+  const b = Number(base ?? 0)
+  const f = Number(final ?? 0)
+  const showStrike = different(b, f)
+  return (
+    <div className="flex justify-between items-center text-white/60">
+      <span>{label}:</span>
+      <span className="flex items-center gap-1.5">
+        {showStrike && (
+          <span className="line-through text-red-400/60">{isMoney ? formatMoney(b) : formatNumber(b)}</span>
+        )}
+        <span className="text-green-400 font-bold">{isMoney ? formatMoney(f) : formatNumber(f)}</span>
+      </span>
     </div>
   )
 }
