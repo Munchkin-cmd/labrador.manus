@@ -10,29 +10,28 @@ const config: Config = {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#3B82F6',
-          dark:    '#1D4ED8',
-          light:   '#60A5FA',
+          DEFAULT: '#10B981', // esmeralda
+          dark:    '#059669',
+          light:   '#34D399',
         },
         secondary: {
           DEFAULT: '#1E293B',
           dark:    '#0F172A',
         },
-        coalition: '#10B981',
-        opposition: '#EF4444',
-        gold: '#F59E0B',
+        coalition:  '#34D399',
+        opposition: '#F87171',
+        gold:       '#FBBF24',
 
-        // ✅ CORRIGIDO: Substituído as variáveis pelos HEXs escuros do seu globals.css
         surface: {
-          DEFAULT: '#0E1626', // Fundo escuro dos cards
-          card:    '#0E1626', // Fundo escuro dos cards
-          border:  '#1E2D4A', // Azul escuro (a borda não fica mais branca)
-          input:   '#141F35', // Fundo escuro dos inputs
+          DEFAULT: '#0B1220',
+          card:    '#0B1220',
+          border:  '#1B2A44',
+          input:   '#101A2E',
         },
       },
       backgroundImage: {
         'gradient-primary': 'linear-gradient(135deg, #0F172A, #1E293B)',
-        'gradient-header':  'linear-gradient(90deg, #1E3A8A, #0F172A)',
+        'gradient-header':  'linear-gradient(90deg, #064E3B, #0B1220)',
       },
       fontFamily: {
         sans: ['Inter', 'sans-serif'],

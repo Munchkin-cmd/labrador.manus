@@ -6,12 +6,12 @@ import { AuthProvider } from '@/context/AuthContext'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'O Estadão',
+  title: 'O Estado',
   description: 'O jogo de estratégia geopolítica',
 }
 
 export const viewport: Viewport = {
-  themeColor: '#060A14', // Azul escuro fixo
+  themeColor: '#05070D',
 }
 
 export default function RootLayout({
@@ -21,11 +21,11 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR">
-      <body className={`${inter.className} bg-[#060A14] text-white antialiased`}>
+      <body className={`${inter.className} bg-[#05070D] text-white antialiased`}>
         <AuthProvider>
           {children}
         </AuthProvider>
       </body>
-    </html> 
+    </html>
   )
 }

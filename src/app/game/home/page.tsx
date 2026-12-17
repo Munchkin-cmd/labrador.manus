@@ -209,7 +209,7 @@ export default function HomePage() {
             <h1 className="text-lg sm:text-2xl font-black uppercase tracking-tight leading-tight flex flex-col">
               <span className="text-white">Boa Tarde,</span>
               <span className="text-primary drop-shadow-[0_0_8px_rgba(59,130,246,0.4)] break-words">
-                {country.name}
+                {country.name} 👋
               </span>
             </h1>
             <p className="text-[10px] text-white/40 font-mono tracking-widest uppercase mt-1">

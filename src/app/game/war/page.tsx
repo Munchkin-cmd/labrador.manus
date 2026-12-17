@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { useWar, War, WarParticipant } from '@/hooks/useWar'
 import { useAuthStore } from '@/store/authStore'
 import { formatNumber } from '@/utils/format'
-import { Swords, X, Clock, MapPin, Users, ChevronDown, ChevronUp, Handshake, History, Trophy, ShieldAlert, Map } from 'lucide-react'
+import { Swords, X, Clock, MapPin, Users, ChevronDown, ChevronUp, Handshake, History, Trophy, ShieldAlert, Map, Shield } from 'lucide-react'
 import { AttackModal } from '@/components/war/AttackModal'
 
 interface WarCardProps {
@@ -129,7 +129,7 @@ export default function WarPage() {
         </p>
         {worldWars.length === 0 ? (
           <div className="rounded-xl border border-surface-border bg-surface-card p-8 text-center">
-            <p className="mb-3 text-5xl">🛡️</p>
+            <Shield size={48} className="mx-auto mb-3 text-white/30" />
             <p className="text-sm text-white/40">Nenhuma guerra ativa no momento.</p>
           </div>
         ) : (
