@@ -18,10 +18,9 @@ type RawProperties = Record<string, unknown>
 type CoordinateTree = number[] | CoordinateTree[]
 
 type NormalizedProperties = RawProperties & {
-  mapCode: string
+  iso3: string
   mapName: string
   mapId: string
-  naturalEarthKey: string
   copy_offset?: number
 }
 
@@ -30,8 +29,6 @@ type CountryVisual = {
   color: string | null
   id?: string | null
   slug?: string | null
-  countryId?: string | null
-  countrySlug?: string | null
 }
 
 type CountryColorRow = {
@@ -41,20 +38,22 @@ type CountryColorRow = {
   color: string | null
 }
 
-type MapTerritoryRow = {
-  map_key: string | null
-  owner_country_id: number | null
+type RegionRow = {
+  id: string
+  country_id: number | null
+  iso3: string | null
+  name: string | null
+  coat_of_arms_source_url: string | null
 }
 
 type MapSelection = {
-  mapKey: string
+  iso3: string
   regionName: string
   countryName: string
   regionId: string | null
   countryId: string | null
   countrySlug: string | null
   coatOfArmsUrl: string | null
-  countryImageUrl: string | null
   regionHref: string | null
   countryHref: string | null
 }
@@ -70,17 +69,6 @@ interface DynamicMapProps {
   filteredCountryNames?: string[]
   isFilterActive?: boolean
   countryVisuals?: Record<string, CountryVisual>
-  regionIdsByMapKey?: Record<string, string>
-  regionNamesByMapKey?: Record<string, string>
-  regionCoatUrlsByMapKey?: Record<string, string | null>
-  regionCountryIdsByMapKey?: Record<string, string | null>
-  countryImageUrlsByMapKey?: Record<string, string | null>
-  countryIdsByMapKey?: Record<string, string | null>
-  countrySlugsByMapKey?: Record<string, string | null>
-  territoryVisualsByMapKey?: Record<
-    string,
-    { name: string; color: string | null; countryId?: string | null; countrySlug?: string | null }
-  >
 }
 
 const MAP_PATH =
@@ -111,18 +99,26 @@ function normalizeText(value: string) {
 function normalizeProperties(
   properties: RawProperties = {},
 ): NormalizedProperties {
-  const mapCode = firstText(properties, [
-    'shapeGroup',
-    'ISO_A3',
-    'ADM0_A3',
-    'SOV_A3',
-    'SU_A3',
-    'GID_0',
-    'GID_0_code',
-    'iso_3166_1_alpha_3',
-    'ISO3',
-    'country_code',
-  ]).toUpperCase()
+  // Pega o primeiro código ISO3 válido (ignorando "-99" do Natural Earth)
+  function pickIso3(): string {
+    const candidates = [
+      properties.ISO_A3,
+      properties.ADM0_A3,
+      properties.SOV_A3,
+      properties.SU_A3,
+      properties.GID_0,
+      properties.shapeGroup,
+      properties.iso_3166_1_alpha_3,
+      properties.ISO3,
+    ]
+    for (const c of candidates) {
+      const v = c !== undefined && c !== null ? String(c).trim().toUpperCase() : ''
+      if (/^[A-Z]{3}$/.test(v) && v !== '-99') return v
+    }
+    return ''
+  }
+
+  const iso3 = pickIso3()
 
   const mapName =
     firstText(properties, [
@@ -145,30 +141,9 @@ function normalizeProperties(
       'ISO_A3',
       'id',
       'ID',
-    ]) || mapCode || mapName
+    ]) || iso3 || mapName
 
-  const naturalEarthAdminCode = firstText(properties, [
-    'ADM0_A3',
-    'ISO_A3',
-    'SOV_A3',
-    'shapeGroup',
-  ]).toUpperCase()
-
-  const naturalEarthCountryCode = firstText(properties, [
-    'ISO_A2',
-    'ISO_A3',
-    'ADM0_A3',
-  ]).toUpperCase()
-
-  return {
-    ...properties,
-    mapCode,
-    mapName,
-    mapId,
-    naturalEarthKey: `natural-earth:${
-      naturalEarthAdminCode || mapId
-    }:${naturalEarthCountryCode || mapCode}`,
-  }
+  return { ...properties, iso3, mapName, mapId }
 }
 
 function findCountryVisual(
@@ -176,7 +151,7 @@ function findCountryVisual(
   countryVisuals: Record<string, CountryVisual>,
 ) {
   const codes = [
-    properties.mapCode,
+    properties.iso3,
     firstText(properties, [
       'ISO_A3',
       'ADM0_A3',
@@ -186,8 +161,8 @@ function findCountryVisual(
       'shapeGroup',
     ]),
   ]
-    .map((code) => code.trim().toUpperCase())
-    .filter(Boolean)
+    .map((c) => c.trim().toUpperCase())
+    .filter((c) => c && c !== '-99')
 
   for (const code of codes) {
     const visual = countryVisuals[code]
@@ -286,89 +261,37 @@ function FitData({ features }: { features: MapFeature[] }) {
   return null
 }
 
-function makeMapKey(properties: NormalizedProperties) {
-  return properties.naturalEarthKey
-}
-
 export default function DynamicMap({
   onRegionClick,
   filteredCountryNames = [],
   isFilterActive = false,
   countryVisuals = {},
-  regionIdsByMapKey = {},
-  regionNamesByMapKey = {},
-  regionCoatUrlsByMapKey = {},
-  regionCountryIdsByMapKey = {},
-  countryImageUrlsByMapKey = {},
-  countryIdsByMapKey = {},
-  countrySlugsByMapKey = {},
-  territoryVisualsByMapKey = {},
 }: DynamicMapProps) {
   const [mapData, setMapData] = useState<MapData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  const [selectedMapKey, setSelectedMapKey] = useState<string | null>(null)
+  const [selectedIso3, setSelectedIso3] = useState<string | null>(null)
   const [databaseCountryVisuals, setDatabaseCountryVisuals] = useState<
     Record<string, CountryVisual>
   >({})
-  const [databaseTerritoryVisuals, setDatabaseTerritoryVisuals] = useState<
-    Record<string, CountryVisual>
-  >({})
+  const [regionsByIso3, setRegionsByIso3] = useState<Record<string, RegionRow>>({})
 
   useEffect(() => {
     let cancelled = false
 
-    async function loadCountryVisuals() {
-      const [countriesResult, territoriesResult] = await Promise.all([
+    async function loadData() {
+      const [countriesResult, regionsResult] = await Promise.all([
         supabase.from('countries').select('id, name, slug, color'),
-        supabase
-          .from('map_territories')
-          .select('map_key, owner_country_id'),
+        supabase.from('regions').select('id, country_id, iso3, name, coat_of_arms_source_url'),
       ])
 
-      if (countriesResult.error) {
-        console.error(
-          'Erro ao carregar cores dos países:',
-          countriesResult.error,
-        )
-      }
-      if (territoriesResult.error) {
-        console.error(
-          'Erro ao carregar vínculos dos territórios:',
-          territoriesResult.error,
-        )
-      }
-
+      if (countriesResult.error) console.error('Erro ao carregar cores dos países:', countriesResult.error)
+      if (regionsResult.error) console.error('Erro ao carregar regiões:', regionsResult.error)
       if (cancelled) return
 
       const countries: CountryColorRow[] = countriesResult.data ?? []
-      const territories: MapTerritoryRow[] = territoriesResult.data ?? []
-      const countriesById = new Map<number, CountryVisual>()
-
-      for (const country of countries) {
-        countriesById.set(country.id, {
-          name: country.name,
-          color: country.color,
-          id: String(country.id),
-          slug: country.slug,
-          countryId: String(country.id),
-          countrySlug: country.slug,
-        })
-      }
-
-      const visualsByMapKey: Record<string, CountryVisual> = {}
-      for (const territory of territories) {
-        if (
-          territory.map_key === null ||
-          territory.owner_country_id === null
-        ) {
-          continue
-        }
-        const country = countriesById.get(territory.owner_country_id)
-        if (!country) continue
-        visualsByMapKey[territory.map_key] = country
-      }
+      const regions: RegionRow[] = regionsResult.data ?? []
 
       const visualsByCode: Record<string, CountryVisual> = {}
       for (const country of countries) {
@@ -377,79 +300,60 @@ export default function DynamicMap({
           color: country.color,
           id: String(country.id),
           slug: country.slug,
-          countryId: String(country.id),
-          countrySlug: country.slug,
         }
         if (country.slug) {
-          visualsByCode[country.slug.trim().toUpperCase()] = visual
+          const iso = country.slug.split('-').pop()
+          if (iso) visualsByCode[iso.toUpperCase()] = visual
         }
         visualsByCode[normalizeText(country.name)] = visual
       }
 
+      const regionMap: Record<string, RegionRow> = {}
+      for (const r of regions) {
+        if (r.iso3) regionMap[r.iso3.toUpperCase()] = r
+      }
+
       setDatabaseCountryVisuals(visualsByCode)
-      setDatabaseTerritoryVisuals(visualsByMapKey)
+      setRegionsByIso3(regionMap)
     }
 
-    void loadCountryVisuals()
-    return () => {
-      cancelled = true
-    }
+    void loadData()
+    return () => { cancelled = true }
   }, [])
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError(null)
-    setSelectedMapKey(null)
+    setSelectedIso3(null)
 
     async function loadMap() {
       try {
         const response = await fetch(MAP_PATH, { cache: 'no-store' })
-        if (!response.ok) {
-          throw new Error('Não foi possível carregar o mapa Natural Earth.')
-        }
+        if (!response.ok) throw new Error('Não foi possível carregar o mapa Natural Earth.')
         const parsed = (await response.json()) as MapData
-        if (
-          parsed.type !== 'FeatureCollection' ||
-          !Array.isArray(parsed.features)
-        ) {
-          throw new Error(
-            'O arquivo não é uma FeatureCollection GeoJSON válida.',
-          )
+        if (parsed.type !== 'FeatureCollection' || !Array.isArray(parsed.features)) {
+          throw new Error('O arquivo não é uma FeatureCollection GeoJSON válida.')
         }
 
         const central = parsed.features
-          .filter((feature) => Boolean(feature.geometry))
-          .map((feature) => ({
-            ...feature,
-            properties: normalizeProperties(
-              (feature.properties ?? {}) as RawProperties,
-            ),
+          .filter((f) => Boolean(f.geometry))
+          .map((f) => ({
+            ...f,
+            properties: normalizeProperties((f.properties ?? {}) as RawProperties),
           })) as MapFeature[]
 
-        const wrappedFeatures = central.flatMap((feature) => [
-          {
-            ...feature,
-            properties: {
-              ...(feature.properties ?? {}),
-              copy_offset: 0,
-            },
-          },
-          shiftFeatureLongitude(feature, 360),
-          shiftFeatureLongitude(feature, -360),
+        const wrappedFeatures = central.flatMap((f) => [
+          { ...f, properties: { ...(f.properties ?? {}), copy_offset: 0 } },
+          shiftFeatureLongitude(f, 360),
+          shiftFeatureLongitude(f, -360),
         ])
 
-        if (!cancelled) {
-          setMapData({ ...parsed, features: wrappedFeatures })
-        }
+        if (!cancelled) setMapData({ ...parsed, features: wrappedFeatures })
       } catch (reason: unknown) {
         if (!cancelled) {
           setMapData(null)
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : 'Erro ao carregar o mapa.',
-          )
+          setError(reason instanceof Error ? reason.message : 'Erro ao carregar o mapa.')
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -457,153 +361,87 @@ export default function DynamicMap({
     }
 
     void loadMap()
-    return () => {
-      cancelled = true
-    }
+    return () => { cancelled = true }
   }, [])
 
   const effectiveCountryVisuals = useMemo(
-    () => ({
-      ...databaseCountryVisuals,
-      ...countryVisuals,
-    }),
+    () => ({ ...databaseCountryVisuals, ...countryVisuals }),
     [databaseCountryVisuals, countryVisuals],
-  )
-
-  const effectiveTerritoryVisuals = useMemo(
-    () => ({
-      ...databaseTerritoryVisuals,
-      ...territoryVisualsByMapKey,
-    }),
-    [databaseTerritoryVisuals, territoryVisualsByMapKey],
   )
 
   const centralFeatures = useMemo(
     () =>
       (mapData?.features ?? []).filter(
-        (feature) =>
-          Number(
-            (feature.properties as NormalizedProperties | null)
-              ?.copy_offset ?? 0,
-          ) === 0,
+        (f) =>
+          Number((f.properties as NormalizedProperties | null)?.copy_offset ?? 0) === 0,
       ),
     [mapData],
   )
 
-  const countryCodes = useMemo(() => {
-    const values = new Set<string>()
-    centralFeatures.forEach((feature) => {
-      const properties = (feature.properties ?? {}) as NormalizedProperties
-      if (properties.mapCode) values.add(properties.mapCode)
-    })
-    return Array.from(values).sort()
-  }, [centralFeatures])
-
   const normalizedSearch = search.trim().toUpperCase()
 
   const filteredCodes = useMemo(() => {
-    if (!normalizedSearch) return countryCodes
-    return centralFeatures
-      .map((feature) => (feature.properties ?? {}) as NormalizedProperties)
-      .filter(
-        (properties) =>
-          properties.mapCode.includes(normalizedSearch) ||
-          normalizeText(properties.mapName).includes(normalizedSearch),
-      )
-      .map((properties) => properties.mapCode)
-      .filter(Boolean)
-  }, [centralFeatures, countryCodes, normalizedSearch])
+    if (!normalizedSearch) return null
+    return new Set(
+      centralFeatures
+        .map((f) => (f.properties ?? {}) as NormalizedProperties)
+        .filter(
+          (p) =>
+            p.iso3.includes(normalizedSearch) ||
+            normalizeText(p.mapName).includes(normalizedSearch),
+        )
+        .map((p) => p.iso3)
+        .filter(Boolean),
+    )
+  }, [centralFeatures, normalizedSearch])
 
   const filterActive = normalizedSearch.length > 0
-  const externalFilterActive =
-    isFilterActive && filteredCountryNames.length > 0
+  const externalFilterActive = isFilterActive && filteredCountryNames.length > 0
 
   const filteredNamesNormalized = useMemo(
     () => new Set(filteredCountryNames.map(normalizeText)),
     [filteredCountryNames],
   )
 
-  const externalFilterMapKeys = useMemo(() => {
-    const keys = new Set<string>()
-    if (!externalFilterActive) return keys
-
-    for (const feature of centralFeatures) {
-      const properties = (feature.properties ?? {}) as NormalizedProperties
-      const visual = findCountryVisual(properties, effectiveCountryVisuals)
-      const visualNameMatch = visual
-        ? filteredNamesNormalized.has(normalizeText(visual.name))
-        : false
-      const mapNameMatch = filteredNamesNormalized.has(
-        normalizeText(properties.mapName),
-      )
-      const territory = effectiveTerritoryVisuals[properties.naturalEarthKey]
-      const territoryMatch = territory
-        ? filteredNamesNormalized.has(normalizeText(territory.name))
-        : false
-
-      if (visualNameMatch || mapNameMatch || territoryMatch) {
-        keys.add(properties.naturalEarthKey)
+  const externalFilterIso3 = useMemo(() => {
+    const s = new Set<string>()
+    if (!externalFilterActive) return s
+    for (const f of centralFeatures) {
+      const p = (f.properties ?? {}) as NormalizedProperties
+      const visual = findCountryVisual(p, effectiveCountryVisuals)
+      const match = visual ? filteredNamesNormalized.has(normalizeText(visual.name)) : false
+      if (match || filteredNamesNormalized.has(normalizeText(p.mapName))) {
+        s.add(p.iso3)
       }
     }
-    return keys
-  }, [
-    centralFeatures,
-    effectiveCountryVisuals,
-    effectiveTerritoryVisuals,
-    filteredNamesNormalized,
-    externalFilterActive,
-  ])
+    return s
+  }, [centralFeatures, effectiveCountryVisuals, filteredNamesNormalized, externalFilterActive])
 
   const onEachFeature = (feature: MapFeature, layer: L.Layer) => {
     const properties = (feature.properties ?? {}) as NormalizedProperties
-    const mapKey = makeMapKey(properties)
+    const iso3 = properties.iso3
 
     layer.on({
       click: () => {
-        const country = findCountryVisual(
-          properties,
-          effectiveCountryVisuals,
-        )
-        const territory = effectiveTerritoryVisuals[mapKey]
-        const regionId = regionIdsByMapKey[mapKey] ?? null
-        const regionCountryId = regionCountryIdsByMapKey[mapKey] ?? null
+        const country = findCountryVisual(properties, effectiveCountryVisuals)
+        const region = regionsByIso3[iso3] ?? null
+        const countryId = region?.country_id != null
+          ? String(region.country_id)
+          : (country?.id ?? null)
+        const countrySlug = country?.slug ?? null
+        const regionId = region?.id ?? null
+        const regionName = region?.name || properties.mapName
+        const countryName = country?.name || properties.mapName
+        const coatOfArmsUrl = region?.coat_of_arms_source_url ?? null
 
-        const countryId =
-          regionCountryId ??
-          countryIdsByMapKey[mapKey] ??
-          country?.countryId ??
-          country?.id ??
-          territory?.countryId ??
-          null
-
-        const countrySlug =
-          countrySlugsByMapKey[mapKey] ??
-          country?.countrySlug ??
-          country?.slug ??
-          territory?.countrySlug ??
-          null
-
-        const regionName =
-          regionNamesByMapKey[mapKey] ||
-          country?.name ||
-          territory?.name ||
-          properties.mapName
-
-        const countryName =
-          country?.name || territory?.name || properties.mapName
-
-        const coatOfArmsUrl = regionCoatUrlsByMapKey[mapKey] ?? null
-        const countryImageUrl = countryImageUrlsByMapKey[mapKey] ?? null
-
-        const nextSelection: MapSelection = {
-          mapKey,
+        const selection: MapSelection = {
+          iso3,
           regionName,
           countryName,
           regionId,
           countryId,
           countrySlug,
           coatOfArmsUrl,
-          countryImageUrl,
           regionHref: regionId ? `/game/regiao/${regionId}` : null,
           countryHref: countrySlug
             ? `/game/pais/${countrySlug}`
@@ -612,14 +450,8 @@ export default function DynamicMap({
               : null,
         }
 
-        setSelectedMapKey(mapKey)
-        onRegionClick?.(
-          regionName,
-          nextSelection.countryName,
-          coatOfArmsUrl,
-          regionId,
-          nextSelection,
-        )
+        setSelectedIso3(iso3)
+        onRegionClick?.(regionName, countryName, coatOfArmsUrl, regionId, selection)
       },
     })
   }
@@ -647,7 +479,7 @@ export default function DynamicMap({
           <span className="text-white/40">⌕</span>
           <input
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(e) => setSearch(e.target.value)}
             placeholder="Filtrar por país ou código..."
             className="w-full bg-transparent py-1.5 text-xs text-white outline-none placeholder:text-white/35"
             aria-label="Filtrar países"
@@ -664,8 +496,8 @@ export default function DynamicMap({
           )}
         </div>
         <span className="border-l border-white/15 pl-2 text-[10px] text-white/50">
-          {filterActive
-            ? `${filteredCodes.length}/${centralFeatures.length}`
+          {filterActive && filteredCodes
+            ? `${filteredCodes.size}/${centralFeatures.length}`
             : centralFeatures.length}{' '}
           entidades
         </span>
@@ -685,26 +517,16 @@ export default function DynamicMap({
           data={mapData}
           onEachFeature={onEachFeature}
           style={(feature) => {
-            const properties = (feature?.properties ?? {}) as NormalizedProperties
-            const mapKey = makeMapKey(properties)
-            const country =
-              findCountryVisual(properties, effectiveCountryVisuals) ??
-              effectiveTerritoryVisuals[mapKey]
+            const p = (feature?.properties ?? {}) as NormalizedProperties
+            const iso3 = p.iso3
+            const country = findCountryVisual(p, effectiveCountryVisuals)
 
-            const visibleBySearch =
-              !filterActive || filteredCodes.includes(properties.mapCode)
-            const visibleByExternal =
-              !externalFilterActive || externalFilterMapKeys.has(mapKey)
+            const visibleBySearch = !filterActive || (filteredCodes?.has(iso3) ?? true)
+            const visibleByExternal = !externalFilterActive || externalFilterIso3.has(iso3)
             const isVisible = visibleBySearch && visibleByExternal
 
-            if (selectedMapKey === mapKey) {
-              return {
-                color: '#f8fafc',
-                weight: 2.2,
-                opacity: 1,
-                fillColor: '#ffffff',
-                fillOpacity: 1,
-              }
+            if (selectedIso3 === iso3) {
+              return { color: '#f8fafc', weight: 2.2, opacity: 1, fillColor: '#ffffff', fillOpacity: 1 }
             }
 
             if (!isVisible) {
