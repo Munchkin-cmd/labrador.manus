@@ -33,9 +33,9 @@ export default function Header({ children }: HeaderProps) {
   return (
     <>
       <header className="fixed top-0 left-0 right-0 z-50 bg-[#0B1220]/80 backdrop-blur-md border-b border-[#1B2A44]/80 shadow-lg">
-        <div className="max-w-5xl mx-auto grid grid-cols-[1fr_auto_1fr] items-center px-3 py-1.5">
+        <div className="max-w-[960px] mx-auto grid grid-cols-[1fr_auto_1fr] items-center px-3 py-1.5">
 
-          {/* ESQUERDA: Menu + Logo */}
+          {/* ESQUERDA */}
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => setMenuOpen(true)}
@@ -47,18 +47,18 @@ export default function Header({ children }: HeaderProps) {
 
             <h1 className="text-white font-black text-base tracking-tight items-center gap-1.5 hidden sm:flex">
               O Estadão
-              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] shadow-[0_0_8px_rgba(56,189,248,0.8)]" />
             </h1>
           </div>
 
-          {/* CENTRO: Nome da Página */}
+          {/* CENTRO */}
           <div className="flex justify-center">
             <span className="text-white/60 text-xs font-bold font-mono tracking-widest uppercase">
               {pageTitle}
             </span>
           </div>
 
-          {/* DIREITA: Fotos do Líder e Bandeira */}
+          {/* DIREITA */}
           <div className="flex items-center justify-end gap-2">
             {country ? (
               <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-full pl-3 pr-1 py-1">
@@ -66,7 +66,7 @@ export default function Header({ children }: HeaderProps) {
                   {country.name}
                 </span>
 
-                <div className="w-7 h5 h-5 rounded-sm overflow-hidden bg-black/50 border border-white/20 flex-shrink-0 flex items-center justify-center">
+                <div className="w-7 h-5 rounded-sm overflow-hidden bg-black/50 border border-white/20 flex-shrink-0 flex items-center justify-center">
                   {profile?.flag_url ? (
                     <img src={profile.flag_url} alt="Bandeira" className="w-full h-full object-cover" />
                   ) : (

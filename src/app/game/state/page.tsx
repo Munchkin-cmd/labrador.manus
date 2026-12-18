@@ -43,7 +43,7 @@ export default function StatePage() {
 
   useEffect(() => { refetchCountry() }, [refetchCountry])
 
-  // ─── BANNER CROSS-FADE ──────────────────────────────────
+  // ─── BANNER ─────────────────────────────────────────────
   const [bannerIndex, setBannerIndex] = useState(0)
   const [prevBannerIndex, setPrevBannerIndex] = useState<number | null>(null)
   const bannerImages = profile?.banner_urls || []
@@ -279,7 +279,7 @@ export default function StatePage() {
   return (
     <div className="flex flex-col w-full pb-12 pt-68">
 
-      {/* BANNER FULL WIDTH */}
+      {/* BANNER */}
       <div
         ref={bannerContainerRef}
         onClick={handleBannerClick}
@@ -322,10 +322,9 @@ export default function StatePage() {
         )}
       </div>
 
-      {/* CONTEÚDO — colado nas laterais (8px no mobile) */}
       <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3 mt-2">
 
-        {/* BIOGRAFIA EXPANSÍVEL */}
+        {/* BIOGRAFIA */}
         <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-2.5 shadow-lg">
           <div className="flex items-center gap-2 mb-2">
             <BookOpen size={14} className="text-primary" />
@@ -353,7 +352,7 @@ export default function StatePage() {
           )}
         </div>
 
-        {/* BOTÃO DO PARLAMENTO */}
+        {/* PARLAMENTO */}
         <Link
           href="/game/parlamento"
           className="flex items-center justify-between bg-[#0B1220] border border-[#1B2A44] hover:border-primary/60 hover:bg-white/5 transition-all rounded-sm p-2.5 shadow-lg group"
@@ -389,7 +388,7 @@ export default function StatePage() {
           </div>
         </Section>
 
-        {/* CHEFE DE ESTADO + HINO */}
+        {/* CHEFE DE ESTADO */}
         <Section title={<span className="flex items-center gap-1.5"><Crown size={13} /> CHEFE DE ESTADO</span>}>
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex flex-col items-center sm:items-start sm:w-1/3 shrink-0">
@@ -437,10 +436,10 @@ export default function StatePage() {
         <Section title={<span className="flex items-center gap-1.5"><Scale size={13} /> SITUAÇÃO DIPLOMÁTICA</span>}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <DiplomacyBlock
-              label="Aliados" icon={<Handshake size={12} className="text-emerald-400" />}
+              label="Aliados" icon={<Handshake size={12} className="text-primary" />}
               loading={loadingDiplomacy} items={allies} empty="Nenhum aliado."
-              itemClass="bg-[#101A2E] border border-[#1B2A44] hover:border-emerald-500/50 hover:bg-emerald-500/10"
-              textClass="text-white/80 group-hover:text-emerald-400"
+              itemClass="bg-[#101A2E] border border-[#1B2A44] hover:border-primary/50 hover:bg-primary/10"
+              textClass="text-white/80 group-hover:text-primary"
             />
             <DiplomacyBlock
               label="Inimigos" icon={<Swords size={12} className="text-red-400" />}
@@ -464,7 +463,7 @@ export default function StatePage() {
 
           <div className="grid grid-cols-2 gap-1.5 mt-3">
             <div className="bg-[#101A2E] border border-[#1B2A44] rounded-sm p-2.5 flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-sm bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0">
+              <div className="w-8 h-8 rounded-sm bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
                 <Swords size={14} />
               </div>
               <div className="flex flex-col">
@@ -484,7 +483,7 @@ export default function StatePage() {
           </div>
         </Section>
 
-        {/* CIDADES / REGIÕES */}
+        {/* REGIÕES */}
         <Section
           title={
             <div className="flex items-center justify-between w-full">
@@ -513,7 +512,7 @@ export default function StatePage() {
                       <div className="text-[10px] font-mono text-white/60 space-y-0.5">
                         <p>Pop: <span className="text-white">{formatNumber(region.population || 0)}</span></p>
                         <p>Infra: <span className="text-white">{avgInfra}</span></p>
-                        <p>Energia: <span className={isPowered ? 'text-emerald-400' : 'text-red-400'}>{isPowered ? 'Sim' : 'Não'}</span></p>
+                        <p>Energia: <span className={isPowered ? 'text-primary' : 'text-red-400'}>{isPowered ? 'Sim' : 'Não'}</span></p>
                         <p className="text-[9px] uppercase text-primary/80 pt-1 border-t border-white/5 mt-1 truncate" title={terrainString}>{terrainString}</p>
                       </div>
                     </div>
@@ -564,12 +563,12 @@ export default function StatePage() {
   )
 }
 
-// ─── COMPONENTES AUXILIARES ──────────────────────────────
+// ─── AUXILIARES ──────────────────────────────────────────
 function Section({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex flex-col">
       <div className="flex items-center gap-1.5 mb-1 pl-0.5 w-full mt-0.5">
-        <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(16,185,129,0.6)] shrink-0" />
+        <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
         <div className="text-[11px] font-bold text-white uppercase tracking-widest flex-1 flex items-center justify-between">
           {title}
         </div>

@@ -7,17 +7,14 @@ import { ArrowLeft, Filter, ChevronDown, ChevronUp, Check, X, Map as MapIcon, Ro
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
 
-const DynamicMap = dynamic(
-  () => import('@/components/DynamicMap'),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#080b12] text-white/50 text-xs font-mono uppercase tracking-widest">
-        Carregando mapa...
-      </div>
-    ),
-  }
-)
+const DynamicMap = dynamic(() => import('@/components/DynamicMap'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center bg-[#080b12] text-white/50 text-xs font-mono uppercase tracking-widest">
+      Carregando mapa...
+    </div>
+  ),
+})
 
 interface CountryInfo {
   id: number
@@ -28,10 +25,7 @@ interface CountryInfo {
   capital: string
   color: string | null
   is_active: boolean
-  users?:
-    | { flag_url: string | null; last_login?: string }
-    | { flag_url: string | null; last_login?: string }[]
-    | null
+  users?: { flag_url: string | null; last_login?: string } | { flag_url: string | null; last_login?: string }[] | null
 }
 
 interface RegionMapInfo {
@@ -92,10 +86,7 @@ export default function MapaTestPage() {
   useEffect(() => {
     async function fetchData() {
       if (user?.id) {
-        await supabase
-          .from('users')
-          .update({ last_login: new Date().toISOString() })
-          .eq('user_id', user.id)
+        await supabase.from('users').update({ last_login: new Date().toISOString() }).eq('user_id', user.id)
       }
 
       const { data: cData, error: cError } = await supabase
@@ -120,16 +111,13 @@ export default function MapaTestPage() {
           .or(`country_a_id.eq.${myCountry.id},country_b_id.eq.${myCountry.id}`)
 
         const dMap: Record<number, DiplomacyInfo> = {}
-
         dData?.forEach((d: any) => {
           const otherId = d.country_a_id === myCountry.id ? d.country_b_id : d.country_a_id
           const score = d.relation_score || 0
-
           let rel: DiplomacyInfo['relation'] = 'neutral'
           if (score >= 80) rel = 'friend'
           else if (score >= 50) rel = 'ally'
           else if (score <= -50) rel = 'enemy'
-
           dMap[otherId] = {
             relation: rel,
             hasEmbassy: d.has_embassy,
@@ -219,10 +207,7 @@ export default function MapaTestPage() {
 
       return true
     })
-  }, [
-    countries, search, filterBiome, filterRelief, filterCoast,
-    filterStatus, filterRelation, filterIntl, diplomacyMap, regionsByCountry,
-  ])
+  }, [countries, search, filterBiome, filterRelief, filterCoast, filterStatus, filterRelation, filterIntl, diplomacyMap, regionsByCountry])
 
   const countryVisuals = useMemo(() => {
     const visuals: Record<string, { name: string; color: string | null }> = {}
@@ -264,7 +249,8 @@ export default function MapaTestPage() {
     }
 
     if (pais) setSelected(pais)
-    setSelectedRegion(regionName)
+    // REGIÃO: nunca usar countryName como fallback
+    setSelectedRegion(regionName && regionName !== pais?.name ? regionName : 'Sem região cadastrada')
     setSelectedRegionId(regionId || null)
     setSelectedRegionImage(regionImageUrl || null)
   }
@@ -282,13 +268,8 @@ export default function MapaTestPage() {
   const selectedName = selected?.name || 'Nenhum país selecionado'
   const selectedFlagUrl = selectedUser?.flag_url || selected?.flag_url || null
 
-  const toggleFilter = (
-    setter: React.Dispatch<React.SetStateAction<string[]>>,
-    value: string
-  ) => {
-    setter((prev) =>
-      prev.includes(value) ? prev.filter((i) => i !== value) : [...prev, value]
-    )
+  const toggleFilter = (setter: React.Dispatch<React.SetStateAction<string[]>>, value: string) => {
+    setter((prev) => (prev.includes(value) ? prev.filter((i) => i !== value) : [...prev, value]))
   }
 
   const clearFilters = () => {
@@ -343,7 +324,7 @@ export default function MapaTestPage() {
         <div className="flex flex-col h-full overflow-y-auto p-4 custom-scrollbar">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
+              <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(56,189,248,0.6)]" />
               <p className="text-xs font-bold tracking-widest text-white uppercase font-mono">Filtros</p>
             </div>
             {isMapFilterActive && (
@@ -405,7 +386,7 @@ export default function MapaTestPage() {
                   <button
                     key={c.id}
                     onClick={() => setSelected(selected?.id === c.id ? null : c)}
-                    className={`bg-surface-card border rounded-xl p-3 text-left transition-all ${selected?.id === c.id ? 'border-primary bg-primary/5 shadow-[0_0_15px_rgba(59,130,246,0.15)]' : 'border-surface-border hover:border-primary/40 hover:bg-white/5'}`}
+                    className={`bg-surface-card border rounded-xl p-3 text-left transition-all ${selected?.id === c.id ? 'border-primary bg-primary/5 shadow-[0_0_15px_rgba(56,189,248,0.15)]' : 'border-surface-border hover:border-primary/40 hover:bg-white/5'}`}
                   >
                     <div className="flex items-center gap-3">
                       {flagUrl ? (

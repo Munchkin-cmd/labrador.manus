@@ -71,17 +71,12 @@ interface DynamicMapProps {
   countryVisuals?: Record<string, CountryVisual>
 }
 
-const MAP_PATH =
-  '/natural-earth/ne_50m_admin_0_countries_lakes.geojson'
+const MAP_PATH = '/natural-earth/ne_50m_admin_0_countries_lakes.geojson'
 
 function firstText(properties: RawProperties, keys: string[]) {
   for (const key of keys) {
     const value = properties[key]
-    if (
-      value !== undefined &&
-      value !== null &&
-      String(value).trim()
-    ) {
+    if (value !== undefined && value !== null && String(value).trim()) {
       return String(value).trim()
     }
   }
@@ -96,10 +91,7 @@ function normalizeText(value: string) {
     .toUpperCase()
 }
 
-function normalizeProperties(
-  properties: RawProperties = {},
-): NormalizedProperties {
-  // Pega o primeiro código ISO3 válido (ignorando "-99" do Natural Earth)
+function normalizeProperties(properties: RawProperties = {}): NormalizedProperties {
   function pickIso3(): string {
     const candidates = [
       properties.ISO_A3,
@@ -185,10 +177,7 @@ function isPosition(value: CoordinateTree): value is number[] {
   )
 }
 
-function shiftFeatureLongitude(
-  feature: MapFeature,
-  offset: number,
-): MapFeature {
+function shiftFeatureLongitude(feature: MapFeature, offset: number): MapFeature {
   const geometry = feature.geometry
   const coordinates = geometry.coordinates as CoordinateTree
   const shiftedCoordinates = shiftCoordinatesWithOffset(coordinates, offset)
@@ -227,9 +216,7 @@ function shiftCoordinatesWithOffset(
     if (coordinates.length === 0) return coordinates
     return [coordinates[0] + offset, ...coordinates.slice(1)]
   }
-  return coordinates.map((child) =>
-    shiftCoordinatesWithOffset(child, offset),
-  )
+  return coordinates.map((child) => shiftCoordinatesWithOffset(child, offset))
 }
 
 function FitData({ features }: { features: MapFeature[] }) {
@@ -272,10 +259,14 @@ export default function DynamicMap({
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [selectedIso3, setSelectedIso3] = useState<string | null>(null)
+
   const [databaseCountryVisuals, setDatabaseCountryVisuals] = useState<
     Record<string, CountryVisual>
   >({})
-  const [regionsByIso3, setRegionsByIso3] = useState<Record<string, RegionRow>>({})
+
+  // ✅ REGIÕES por country_id (fonte confiável) e por iso3 (fallback)
+  const [regionsByCountryId, setRegionsByCountryId] = useState<Record<string, RegionRow[]>>({})
+  const [regionsByIso3, setRegionsByIso3] = useState<Record<string, RegionRow[]>>({})
 
   useEffect(() => {
     let cancelled = false
@@ -293,6 +284,9 @@ export default function DynamicMap({
       const countries: CountryColorRow[] = countriesResult.data ?? []
       const regions: RegionRow[] = regionsResult.data ?? []
 
+      const countryById = new Map<number, CountryColorRow>()
+      for (const c of countries) countryById.set(c.id, c)
+
       const visualsByCode: Record<string, CountryVisual> = {}
       for (const country of countries) {
         const visual: CountryVisual = {
@@ -303,18 +297,45 @@ export default function DynamicMap({
         }
         if (country.slug) {
           const iso = country.slug.split('-').pop()
-          if (iso) visualsByCode[iso.toUpperCase()] = visual
+          if (iso && /^[A-Za-z]{3}$/.test(iso)) visualsByCode[iso.toUpperCase()] = visual
         }
         visualsByCode[normalizeText(country.name)] = visual
       }
 
-      const regionMap: Record<string, RegionRow> = {}
+      // ✅ Também indexa pelo iso3 das regiões → país
       for (const r of regions) {
-        if (r.iso3) regionMap[r.iso3.toUpperCase()] = r
+        if (!r.iso3 || r.country_id == null) continue
+        const c = countryById.get(r.country_id)
+        if (!c) continue
+        const key = r.iso3.toUpperCase()
+        if (!visualsByCode[key]) {
+          visualsByCode[key] = {
+            name: c.name,
+            color: c.color,
+            id: String(c.id),
+            slug: c.slug,
+          }
+        }
+      }
+
+      const byCountryId: Record<string, RegionRow[]> = {}
+      const byIso3: Record<string, RegionRow[]> = {}
+      for (const r of regions) {
+        if (r.country_id != null) {
+          const k = String(r.country_id)
+          if (!byCountryId[k]) byCountryId[k] = []
+          byCountryId[k].push(r)
+        }
+        if (r.iso3) {
+          const k = r.iso3.toUpperCase()
+          if (!byIso3[k]) byIso3[k] = []
+          byIso3[k].push(r)
+        }
       }
 
       setDatabaseCountryVisuals(visualsByCode)
-      setRegionsByIso3(regionMap)
+      setRegionsByCountryId(byCountryId)
+      setRegionsByIso3(byIso3)
     }
 
     void loadData()
@@ -364,10 +385,14 @@ export default function DynamicMap({
     return () => { cancelled = true }
   }, [])
 
-  const effectiveCountryVisuals = useMemo(
-    () => ({ ...databaseCountryVisuals, ...countryVisuals }),
-    [databaseCountryVisuals, countryVisuals],
-  )
+  const effectiveCountryVisuals = useMemo(() => {
+    const merged: Record<string, CountryVisual> = { ...databaseCountryVisuals }
+    for (const [key, visual] of Object.entries(countryVisuals)) {
+      const existing = merged[key]
+      if (!existing || visual.color) merged[key] = visual
+    }
+    return merged
+  }, [databaseCountryVisuals, countryVisuals])
 
   const centralFeatures = useMemo(
     () =>
@@ -424,13 +449,25 @@ export default function DynamicMap({
     layer.on({
       click: () => {
         const country = findCountryVisual(properties, effectiveCountryVisuals)
-        const region = regionsByIso3[iso3] ?? null
-        const countryId = region?.country_id != null
-          ? String(region.country_id)
-          : (country?.id ?? null)
+
+        // ✅ 1) Busca região pelo country_id (fonte confiável)
+        let regionsForCountry: RegionRow[] = []
+        if (country?.id) {
+          regionsForCountry = regionsByCountryId[String(country.id)] ?? []
+        }
+        // ✅ 2) Fallback: pelo iso3
+        if (regionsForCountry.length === 0 && iso3) {
+          regionsForCountry = regionsByIso3[iso3.toUpperCase()] ?? []
+        }
+
+        const region = regionsForCountry[0] ?? null
+
+        const countryId = country?.id ?? (region?.country_id != null ? String(region.country_id) : null)
         const countrySlug = country?.slug ?? null
         const regionId = region?.id ?? null
-        const regionName = region?.name || properties.mapName
+        const regionName = region?.name && region.name.trim().length > 0
+          ? region.name
+          : 'Sem região cadastrada'
         const countryName = country?.name || properties.mapName
         const coatOfArmsUrl = region?.coat_of_arms_source_url ?? null
 

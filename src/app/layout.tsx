@@ -21,7 +21,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR">
-      <body className={`${inter.className} bg-[#05070D] text-white antialiased`}>
+      <body className={`${inter.className} text-white antialiased`}>
         <AuthProvider>
           {children}
         </AuthProvider>
