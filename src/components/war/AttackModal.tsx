@@ -4,44 +4,21 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { X, ShieldAlert, Loader2, Sword } from 'lucide-react'
 
-type EquipmentType =
-  | 'infantry'
-  | 'tank'
-  | 'artillery'
-  | 'aircraft'
-  | 'helicopter'
-  | 'drone'
-  | 'missile'
-  | 'nuclear_warhead'
-  | 'destroyer'
-  | 'submarine'
-
-type MilitaryColumn =
-  | 'infantry'
-  | 'tank'
-  | 'artillery'
-  | 'aircraft'
-  | 'helicopter'
-  | 'drone'
-  | 'missile'
-  | 'nuclear_warhead'
-  | 'destroyer'
-  | 'submarine'
-
 type Equipment = {
-  type: EquipmentType
+  type: string
   name: string
   damage: number
 }
 
-type MilitaryStock = Record<MilitaryColumn, number> & {
+type MilitaryStock = {
+  units: Record<string, number>
   tech_levels: Record<string, number>
 }
 
-type Quantities = Partial<Record<EquipmentType, number>>
+type Quantities = Record<string, number>
 
 type AttackItem = {
-  unit_type: EquipmentType
+  unit_type: string
   quantity: number
 }
 
@@ -65,117 +42,86 @@ interface AttackModalProps {
   onSuccess: () => void
 }
 
-const EQUIPMENT_TYPES: EquipmentType[] = [
-  'infantry',
-  'tank',
-  'artillery',
-  'aircraft',
-  'helicopter',
-  'drone',
-  'missile',
-  'nuclear_warhead',
-  'destroyer',
-  'submarine',
-]
+const LOGISTICS_TYPES = new Set(['infantry', 'tank', 'artillery', 'destroyer', 'submarine'])
+const OIL_TYPES = new Set(['tank', 'artillery', 'destroyer', 'submarine'])
 
-const MILITARY_COLUMN_BY_TYPE: Record<EquipmentType, MilitaryColumn> = {
-  infantry: 'infantry',
-  tank: 'tank',
-  artillery: 'artillery',
-  aircraft: 'aircraft',
-  helicopter: 'helicopter',
-  drone: 'drone',
-  missile: 'missile',
-  nuclear_warhead: 'nuclear_warhead',
-  destroyer: 'destroyer',
-  submarine: 'submarine',
+const EQUIPMENT_NAMES: Record<string, string> = {
+  infantry: 'Infantaria',
+  tank: 'Tanque',
+  artillery: 'Artilharia',
+  aircraft: 'Aeronave',
+  helicopter: 'Helicóptero',
+  drone: 'Drone',
+  missile: 'Míssil',
+  nuclear_warhead: 'Ogiva Nuclear',
+  destroyer: 'Destróier',
+  submarine: 'Submarino',
 }
 
-const LOGISTICS_TYPES: EquipmentType[] = [
-  'infantry',
-  'tank',
-  'artillery',
-  'destroyer',
-  'submarine',
-]
-
-const OIL_TYPES: EquipmentType[] = [
-  'tank',
-  'artillery',
-  'destroyer',
-  'submarine',
-]
-
-function isEquipmentType(value: unknown): value is EquipmentType {
-  return typeof value === 'string' && EQUIPMENT_TYPES.includes(value as EquipmentType)
+function prettyName(type: string): string {
+  const known = EQUIPMENT_NAMES[type.toLowerCase()]
+  if (known) return known
+  return type
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 function parseCatalogRow(row: unknown): Equipment | null {
   if (typeof row !== 'object' || row === null) return null
-
   const candidate = row as Record<string, unknown>
-  if (!isEquipmentType(candidate.type)) return null
-  if (typeof candidate.name !== 'string') return null
+  const typeRaw = candidate.type
+  if (typeof typeRaw !== 'string' || typeRaw.trim() === '') return null
 
+  const type = typeRaw.trim()
   const damage = Number(candidate.damage ?? 0)
   if (!Number.isFinite(damage)) return null
 
-  return {
-    type: candidate.type,
-    name: candidate.name,
-    damage,
-  }
+  return { type, name: prettyName(type), damage }
 }
 
 function parseMilitaryRow(row: unknown): MilitaryStock | null {
   if (typeof row !== 'object' || row === null) return null
-
   const candidate = row as Record<string, unknown>
-  const stock = {} as Record<MilitaryColumn, number>
 
-  for (const column of EQUIPMENT_TYPES) {
-    const value = Number(candidate[column] ?? 0)
-    if (!Number.isFinite(value) || value < 0) return null
-    stock[column] = value
+  const units: Record<string, number> = {}
+  for (const [key, value] of Object.entries(candidate)) {
+    if (
+      key === 'tech_levels' ||
+      key === 'id' ||
+      key === 'country_id' ||
+      key === 'created_at' ||
+      key === 'updated_at'
+    ) {
+      continue
+    }
+    const num = Number(value)
+    if (Number.isFinite(num) && num >= 0) units[key] = num
   }
 
-  const rawTechLevels = candidate.tech_levels
   const techLevels: Record<string, number> = {}
-
-  if (typeof rawTechLevels === 'object' && rawTechLevels !== null) {
-    for (const [key, value] of Object.entries(rawTechLevels)) {
+  const rawTech = candidate.tech_levels
+  if (typeof rawTech === 'object' && rawTech !== null) {
+    for (const [key, value] of Object.entries(rawTech as Record<string, unknown>)) {
       const level = Number(value)
       if (Number.isFinite(level)) techLevels[key] = level
     }
   }
 
-  return {
-    ...stock,
-    tech_levels: techLevels,
-  }
+  return { units, tech_levels: techLevels }
 }
 
 function parseAttackResult(value: unknown): AttackResult | null {
   if (typeof value !== 'object' || value === null) return null
-
   const candidate = value as Record<string, unknown>
   if (typeof candidate.success !== 'boolean') return null
 
-  const result: AttackResult = {
-    success: candidate.success,
-  }
-
+  const result: AttackResult = { success: candidate.success }
   if (typeof candidate.message === 'string') result.message = candidate.message
   if (typeof candidate.error === 'string') result.error = candidate.error
 
-  const numericFields: Array<keyof Pick<
-    AttackResult,
-    'damage' | 'money_cost' | 'food_cost' | 'water_cost' | 'oil_cost'
-  >> = ['damage', 'money_cost', 'food_cost', 'water_cost', 'oil_cost']
-
-  for (const field of numericFields) {
-    const numberValue = Number(candidate[field] ?? 0)
-    if (Number.isFinite(numberValue)) result[field] = numberValue
+  for (const field of ['damage', 'money_cost', 'food_cost', 'water_cost', 'oil_cost'] as const) {
+    const num = Number(candidate[field] ?? 0)
+    if (Number.isFinite(num)) result[field] = num
   }
 
   return result
@@ -209,9 +155,13 @@ export function AttackModal({
       setError('')
 
       const [catalogResponse, militaryResponse, xpResponse] = await Promise.all([
-        supabase.from('equipment_catalog').select('type, name, damage'),
-        supabase.from('military').select('*').eq('country_id', countryId).maybeSingle(),
-        supabase.from('combat_xp').select('experience').eq('country_id', countryId).maybeSingle(),
+        supabase.from('equipment_catalog').select('*'),
+        countryId > 0
+          ? supabase.from('military').select('*').eq('country_id', countryId).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        countryId > 0
+          ? supabase.from('combat_xp').select('experience').eq('country_id', countryId).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ])
 
       if (cancelled) return
@@ -220,8 +170,9 @@ export function AttackModal({
         setError(catalogResponse.error.message)
       } else {
         const parsedCatalog = (catalogResponse.data ?? [])
-          .map((row) => parseCatalogRow(row))
+          .map(parseCatalogRow)
           .filter((row): row is Equipment => row !== null)
+          .sort((a, b) => a.type.localeCompare(b.type))
         setCatalog(parsedCatalog)
       }
 
@@ -235,7 +186,7 @@ export function AttackModal({
         setError(xpResponse.error.message)
       }
 
-      const experience = Number(xpResponse.data?.experience ?? 0)
+      const experience = Number((xpResponse.data as { experience?: number } | null)?.experience ?? 0)
       const calculatedMultiplier =
         experience >= 55000 ? 1.9
         : experience >= 40000 ? 1.8
@@ -253,16 +204,20 @@ export function AttackModal({
     }
 
     void loadData()
-
     return () => {
       cancelled = true
     }
   }, [countryId])
 
-  function handleQtyChange(type: EquipmentType, value: string) {
+  function stockOf(type: string): number {
+    if (!military) return 0
+    return Number(military.units[type] ?? 0)
+  }
+
+  function handleQtyChange(type: string, value: string) {
     const parsedValue = Number.parseInt(value, 10)
     const quantity = Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : 0
-    const stock = military?.[MILITARY_COLUMN_BY_TYPE[type]] ?? 0
+    const stock = stockOf(type)
     setQuantities((previous) => ({
       ...previous,
       [type]: Math.min(quantity, stock),
@@ -281,40 +236,30 @@ export function AttackModal({
       const quantity = quantities[item.type] ?? 0
       if (quantity <= 0) continue
 
-      const technologyLevel = military?.tech_levels[item.type] ?? 0
+      const lower = item.type.toLowerCase()
+      const technologyLevel =
+        military?.tech_levels[item.type] ?? military?.tech_levels[lower] ?? 0
       const technologyMultiplier = 1 + technologyLevel * 0.1
       totalDamage += quantity * item.damage * xpMultiplier * technologyMultiplier
 
-      if (LOGISTICS_TYPES.includes(item.type)) {
+      if (LOGISTICS_TYPES.has(lower)) {
         const packages = packagesFor(quantity)
         totalMoney += packages
         totalFood += packages
         totalWater += packages
       }
-
-      if (OIL_TYPES.includes(item.type)) {
+      if (OIL_TYPES.has(lower)) {
         totalOil += packagesFor(quantity)
       }
-
-      if (item.type === 'infantry') totalSoldiers += quantity
+      if (lower === 'infantry') totalSoldiers += quantity
     }
 
-    return {
-      totalDamage,
-      totalMoney,
-      totalFood,
-      totalWater,
-      totalOil,
-      totalSoldiers,
-    }
+    return { totalDamage, totalMoney, totalFood, totalWater, totalOil, totalSoldiers }
   }, [catalog, military, quantities, xpMultiplier])
 
   async function handleSubmit() {
     const itemsPayload: AttackItem[] = Object.entries(quantities)
-      .filter((entry): entry is [EquipmentType, number] => {
-        const [type, quantity] = entry
-        return isEquipmentType(type) && typeof quantity === 'number' && quantity > 0
-      })
+      .filter(([, quantity]) => typeof quantity === 'number' && quantity > 0)
       .map(([unit_type, quantity]) => ({ unit_type, quantity }))
 
     if (itemsPayload.length === 0) {
@@ -345,7 +290,6 @@ export function AttackModal({
       setSubmitting(false)
       return
     }
-
     if (!result.success) {
       setError(result.error ?? 'Erro desconhecido ao enviar ataque.')
       setSubmitting(false)
@@ -364,6 +308,8 @@ export function AttackModal({
       </div>
     )
   }
+
+  const totalStock = catalog.reduce((acc, item) => acc + stockOf(item.type), 0)
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
@@ -395,35 +341,50 @@ export function AttackModal({
             <strong className="text-yellow-400">{xpMultiplier.toFixed(1)}x</strong>
           </div>
 
-          <div className="grid grid-cols-1 gap-3">
-            {catalog.map((item) => {
-              const stock = military?.[MILITARY_COLUMN_BY_TYPE[item.type]] ?? 0
-              if (stock <= 0) return null
+          {catalog.length === 0 ? (
+            <div className="rounded-lg border border-slate-700 bg-slate-800 p-4 text-sm text-slate-300">
+              Nenhum equipamento encontrado no catálogo (<code>equipment_catalog</code> está vazio ou sem permissão de leitura).
+            </div>
+          ) : totalStock === 0 ? (
+            <div className="mb-3 rounded-lg border border-slate-700 bg-slate-800 p-3 text-xs text-slate-300">
+              Você não possui unidades militares no momento (estoque total: 0). Produza equipamentos para atacar.
+            </div>
+          ) : null}
 
-              return (
-                <div
-                  key={item.type}
-                  className="flex items-center justify-between rounded-lg border border-slate-700 bg-slate-800 p-3"
-                >
-                  <div>
-                    <p className="font-bold text-white">{item.name}</p>
-                    <p className="text-xs text-slate-400">
-                      Estoque: {stock.toLocaleString()} | Dano base: {item.damage}
-                    </p>
+          {catalog.length > 0 && (
+            <div className="grid grid-cols-1 gap-3">
+              {catalog.map((item) => {
+                const stock = stockOf(item.type)
+                const disabled = stock <= 0
+
+                return (
+                  <div
+                    key={item.type}
+                    className={`flex items-center justify-between rounded-lg border border-slate-700 p-3 ${
+                      disabled ? 'bg-slate-800/40 opacity-60' : 'bg-slate-800'
+                    }`}
+                  >
+                    <div>
+                      <p className="font-bold text-white">{item.name}</p>
+                      <p className="text-xs text-slate-400">
+                        Estoque: {stock.toLocaleString()} | Dano base: {item.damage}
+                      </p>
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      max={stock}
+                      disabled={disabled}
+                      value={quantities[item.type] || ''}
+                      onChange={(event) => handleQtyChange(item.type, event.target.value)}
+                      className="w-28 rounded border border-slate-600 bg-slate-900 p-2 text-center text-white outline-none focus:ring-2 focus:ring-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      placeholder="0"
+                    />
                   </div>
-                  <input
-                    type="number"
-                    min={0}
-                    max={stock}
-                    value={quantities[item.type] || ''}
-                    onChange={(event) => handleQtyChange(item.type, event.target.value)}
-                    className="w-28 rounded border border-slate-600 bg-slate-900 p-2 text-center text-white outline-none focus:ring-2 focus:ring-red-500"
-                    placeholder="0"
-                  />
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          )}
         </div>
 
         <div className="rounded-b-xl border-t border-slate-700 bg-slate-800/50 p-6">

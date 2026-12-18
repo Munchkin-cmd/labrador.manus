@@ -11,11 +11,13 @@ export type CountrySummary = {
 }
 
 export type RegionSummary = {
+  id: string
   name: string
   image_url: string | null
   biome: string | null
   relief: string | null
   is_coast: boolean
+  coat_of_arms_source_url: string | null
 }
 
 export type WarParticipant = {
@@ -88,9 +90,16 @@ function readString(value: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
+// ✅ CORRIGIDO: null, undefined, '' e boolean NÃO viram 0
 function readNumber(value: unknown): number | null {
-  const numberValue = Number(value)
-  return Number.isFinite(numberValue) ? numberValue : null
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const numberValue = Number(value)
+    return Number.isFinite(numberValue) ? numberValue : null
+  }
+  return null
 }
 
 function readBoolean(value: unknown): boolean {
@@ -119,11 +128,13 @@ function parseRegion(value: unknown): RegionSummary | null {
   if (name === null) return null
 
   return {
+    id: readString(value.id) ?? '',
     name,
     image_url: readString(value.image_url),
     biome: readString(value.biome),
     relief: readString(value.relief),
     is_coast: readBoolean(value.is_coast),
+    coat_of_arms_source_url: readString(value.coat_of_arms_source_url),
   }
 }
 
@@ -272,8 +283,8 @@ export function useWar() {
         *,
         attacker:countries!wars_attacker_id_fkey(id, name, flag_emoji, flag_url),
         defender:countries!wars_defender_id_fkey(id, name, flag_emoji, flag_url),
-        attacker_region:regions!wars_attacker_region_id_fkey(name, image_url, biome, relief, is_coast),
-        defender_region:regions!wars_defender_region_id_fkey(name, image_url, biome, relief, is_coast),
+        attacker_region:regions!wars_attacker_region_id_fkey(id, name, image_url, biome, relief, is_coast, coat_of_arms_source_url),
+        defender_region:regions!wars_defender_region_id_fkey(id, name, image_url, biome, relief, is_coast, coat_of_arms_source_url),
         participants:war_participants(
           id,
           country_id,

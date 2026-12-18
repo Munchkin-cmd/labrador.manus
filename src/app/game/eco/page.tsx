@@ -15,7 +15,7 @@ const getBiomeColor = (biome: string) => {
   const b = biome.toLowerCase()
   if (b.includes('deserto')) return 'text-yellow-500 bg-yellow-500/10 border-yellow-500/30'
   if (b.includes('floresta')) return 'text-green-500 bg-green-500/10 border-green-500/30'
-  if (b.includes('taiga')) return 'text-emerald-500 bg-emerald-500/10 border-emerald-500/30'
+  if (b.includes('taiga')) return 'text-green-500 bg-green-500/10 border-green-500/30'
   if (b.includes('pradaria')) return 'text-lime-500 bg-lime-500/10 border-lime-500/30'
   return 'text-gray-400 bg-gray-500/10 border-gray-500/30'
 }
@@ -38,7 +38,6 @@ function fmtMul(n: number) {
   return `x${n.toFixed(2).replace('.', ',')}`
 }
 
-// Um par (base, final) só é "diferente" se o final arredondado não bater
 function different(base: number, final: number) {
   return Math.floor(Number(final ?? 0)) !== Math.floor(Number(base ?? 0))
 }
@@ -142,10 +141,10 @@ export default function ControlePage() {
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-8">
-        <AlertTriangle size={48} className="text-red-400 mb-4" />
-        <p className="text-white/80 font-bold mb-2 uppercase tracking-widest">Erro no Banco de Dados</p>
-        <p className="text-red-400 font-mono text-sm max-w-lg mb-4">{error}</p>
-        <button onClick={() => window.location.reload()} className="px-6 py-2 bg-primary hover:bg-primary-light rounded-lg text-white font-bold transition">
+        <AlertTriangle size={40} className="text-red-400 mb-3" />
+        <p className="text-white/80 font-bold mb-1 text-[11px] uppercase tracking-widest">Erro no Banco de Dados</p>
+        <p className="text-red-400 font-mono text-[11px] max-w-lg mb-3">{error}</p>
+        <button onClick={() => window.location.reload()} className="px-4 py-2 bg-primary hover:bg-primary-dark rounded-sm text-[#05202E] font-black text-[11px] uppercase tracking-wider transition-colors shadow-[0_0_10px_rgba(56,189,248,0.25)]">
           Recarregar Página
         </button>
       </div>
@@ -154,8 +153,8 @@ export default function ControlePage() {
 
   if (loading || !economyRpc || !economy || !countryData) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     )
   }
@@ -172,156 +171,164 @@ export default function ControlePage() {
   const hasCoast = regions.some(r => r.is_coast === true)
 
   const warehouseResources = [
-    { icon: <Wheat size={20} />, label: 'Comida', value: (economy as any).food },
-    { icon: <Banknote size={20} />, label: 'Dinheiro', value: economy.money, isMoney: true },
-    { icon: <Coins size={20} />, label: 'Ouro', value: economy.gold },
-    { icon: <Pickaxe size={20} />, label: 'Ferro', value: economy.iron },
-    { icon: <Factory size={20} />, label: 'Aço', value: economy.steel },
-    { icon: <Droplet size={20} />, label: 'Petróleo', value: economy.oil },
-    { icon: <Flame size={20} />, label: 'Carvão', value: economy.coal },
-    { icon: <Trees size={20} />, label: 'Madeira', value: economy.wood },
-    { icon: <Atom size={20} />, label: 'Urânio', value: economy.uranium },
-    { icon: <Zap size={20} />, label: 'Energia', value: economy.energy },
-    { icon: <Droplets size={20} />, label: 'Água', value: (economy as any).water },
-    { icon: <Box size={20} />, label: 'Concreto', value: (economy as any).concrete },
+    { icon: <Wheat size={14} />, label: 'Comida', value: (economy as any).food },
+    { icon: <Banknote size={14} />, label: 'Dinheiro', value: economy.money, isMoney: true },
+    { icon: <Coins size={14} />, label: 'Ouro', value: economy.gold },
+    { icon: <Pickaxe size={14} />, label: 'Ferro', value: economy.iron },
+    { icon: <Factory size={14} />, label: 'Aço', value: economy.steel },
+    { icon: <Droplet size={14} />, label: 'Petróleo', value: economy.oil },
+    { icon: <Flame size={14} />, label: 'Carvão', value: economy.coal },
+    { icon: <Trees size={14} />, label: 'Madeira', value: economy.wood },
+    { icon: <Atom size={14} />, label: 'Urânio', value: economy.uranium },
+    { icon: <Zap size={14} />, label: 'Energia', value: economy.energy },
+    { icon: <Droplets size={14} />, label: 'Água', value: (economy as any).water },
+    { icon: <Box size={14} />, label: 'Concreto', value: (economy as any).concrete },
   ]
 
   const militaryItems = [
-    { icon: <User size={20} />, label: 'Soldados', value: military?.infantry },
-    { icon: <Shield size={20} />, label: 'Tanques', value: military?.tank },
-    { icon: <Plane size={20} />, label: 'Aeronaves', value: military?.aircraft },
-    { icon: <Flame size={20} />, label: 'Artilharia', value: military?.artillery },
-    { icon: <Plane size={20} />, label: 'Helicópteros', value: military?.helicopter },
-    { icon: <Bot size={20} />, label: 'Drones', value: military?.drone },
-    { icon: <Rocket size={20} />, label: 'Mísseis', value: military?.missile },
-    { icon: <Radiation size={20} />, label: 'Ogivas', value: military?.nuclear_warhead },
-    { icon: <Ship size={20} />, label: 'Navios', value: military?.destroyer },
-    { icon: <Anchor size={20} />, label: 'Submarinos', value: military?.submarine },
+    { icon: <User size={14} />, label: 'Soldados', value: military?.infantry },
+    { icon: <Shield size={14} />, label: 'Tanques', value: military?.tank },
+    { icon: <Plane size={14} />, label: 'Aeronaves', value: military?.aircraft },
+    { icon: <Flame size={14} />, label: 'Artilharia', value: military?.artillery },
+    { icon: <Plane size={14} />, label: 'Helicópteros', value: military?.helicopter },
+    { icon: <Bot size={14} />, label: 'Drones', value: military?.drone },
+    { icon: <Rocket size={14} />, label: 'Mísseis', value: military?.missile },
+    { icon: <Radiation size={14} />, label: 'Ogivas', value: military?.nuclear_warhead },
+    { icon: <Ship size={14} />, label: 'Navios', value: military?.destroyer },
+    { icon: <Anchor size={14} />, label: 'Submarinos', value: military?.submarine },
   ]
 
   return (
-    <div className="flex flex-col gap-6 pb-10 px-4 sm:px-6 pt-68 max-w-5xl mx-auto w-full relative">
+    <div className="flex flex-col w-full pb-12 pt-68">
+      <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
 
-      <div className="flex items-center gap-2 mb-2 pl-1 w-full mt-2">
-        <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)] shrink-0" />
-        <div className="text-xs font-bold text-white uppercase tracking-widest flex items-center gap-2">
-          <BarChart3 size={16} /> CONTROLE DE RECURSOS
+        {/* HEADER */}
+        <div className="flex items-center gap-1.5 mb-1 pl-0.5 w-full mt-0.5">
+          <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+          <div className="text-[11px] font-bold text-white uppercase tracking-widest flex items-center gap-1.5">
+            <BarChart3 size={13} className="text-primary" /> CONTROLE DE RECURSOS
+          </div>
         </div>
-      </div>
 
-      <div className="flex flex-col gap-2">
-        <button
-          onClick={() => setShowBuildModal(true)}
-          className="w-full bg-primary hover:bg-primary-light text-white font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-lg text-sm"
-        >
-          <Hammer size={18} /> CONSTRUIR EDIFÍCIO
-        </button>
-        <button
-          onClick={() => setShowDemolishModal(true)}
-          className="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-lg text-sm"
-        >
-          <Trash2 size={18} /> DEMOLIR EDIFÍCIOS
-        </button>
-      </div>
+        {/* AÇÕES */}
+        <div className="flex flex-col sm:flex-row gap-1.5">
+          <button
+            onClick={() => setShowBuildModal(true)}
+            className="w-full sm:flex-1 bg-primary hover:bg-primary-dark text-[#05202E] font-black py-2.5 rounded-sm transition-colors flex items-center justify-center gap-1.5 shadow-[0_0_10px_rgba(56,189,248,0.25)] text-[11px] uppercase tracking-wider"
+          >
+            <Hammer size={14} /> CONSTRUIR EDIFÍCIO
+          </button>
+          <button
+            onClick={() => setShowDemolishModal(true)}
+            className="w-full sm:flex-1 bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-sm transition-colors flex items-center justify-center gap-1.5 shadow-lg text-[11px] uppercase tracking-wider"
+          >
+            <Trash2 size={14} /> DEMOLIR EDIFÍCIOS
+          </button>
+        </div>
 
-      <div className="flex justify-center gap-2 flex-wrap mt-2">
-        {uniqueBiomes.length > 0 && (
-          <div className="flex gap-2 flex-wrap justify-center">
+        {/* TERRENO (esquerda) + ANFÍBIO/TIMER (direita) */}
+        <div className="flex justify-between items-start gap-2">
+
+          {/* Esquerda: biomas + relevos lado a lado */}
+          <div className="flex gap-1.5 flex-wrap flex-1">
             {uniqueBiomes.map((b, i) => (
-              <div key={`b-${i}`} className={`border rounded-md px-4 py-2 flex flex-col items-center justify-center shadow-sm ${getBiomeColor(b as string)}`}>
-                <TreePine size={16} className="mb-1" />
-                <span className="text-[11px] font-black uppercase">{b}</span>
+              <div key={`b-${i}`} className={`border rounded-sm px-2.5 py-1.5 flex flex-col items-center justify-center shadow-sm ${getBiomeColor(b as string)}`}>
+                <TreePine size={13} className="mb-0.5" />
+                <span className="text-[10px] font-black uppercase tracking-wider">{b}</span>
               </div>
             ))}
-          </div>
-        )}
-        {uniqueReliefs.length > 0 && (
-          <div className="flex gap-2 flex-wrap justify-center">
             {uniqueReliefs.map((r, i) => (
-              <div key={`r-${i}`} className={`border rounded-md px-4 py-2 flex flex-col items-center justify-center shadow-sm ${getReliefColor(r as string)}`}>
-                <Mountain size={16} className="mb-1" />
-                <span className="text-[11px] font-black uppercase">{r}</span>
+              <div key={`r-${i}`} className={`border rounded-sm px-2.5 py-1.5 flex flex-col items-center justify-center shadow-sm ${getReliefColor(r as string)}`}>
+                <Mountain size={13} className="mb-0.5" />
+                <span className="text-[10px] font-black uppercase tracking-wider">{r}</span>
               </div>
             ))}
           </div>
-        )}
-        {hasCoast && (
-          <div className="flex gap-2">
-            <div className="border rounded-md px-4 py-2 flex flex-col items-center justify-center shadow-sm text-cyan-400 bg-cyan-500/10 border-cyan-500/30">
-              <Droplets size={16} className="mb-1" />
-              <span className="text-[11px] font-black uppercase">Anfíbio</span>
+
+          {/* Direita: Anfíbio em cima, Timer embaixo */}
+          <div className="flex flex-col gap-1.5 items-end shrink-0">
+            {hasCoast && (
+              <div className="border rounded-sm px-2.5 py-1.5 flex items-center gap-1.5 shadow-sm text-cyan-400 bg-cyan-500/10 border-cyan-500/30">
+                <Droplets size={13} />
+                <span className="text-[10px] font-black uppercase tracking-wider">Anfíbio</span>
+              </div>
+            )}
+            <div className="flex items-center gap-1 bg-[#101A2E] border border-[#1B2A44] px-2.5 py-1.5 rounded-sm text-primary font-mono text-[10px] font-bold">
+              <Clock size={11} /> <span>{timeLeft}</span>
             </div>
           </div>
+
+        </div>
+
+        {/* ALERTAS */}
+        {hasParalyzedBuildings && (
+          <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-2.5 py-2 rounded-sm text-[10px] font-mono font-bold uppercase tracking-wider text-center flex items-center justify-center gap-2 shadow-[0_0_10px_rgba(239,68,68,0.15)] animate-pulse">
+            <AlertTriangle size={14} /> ALERTA: VOCÊ TEM {paralyzedBuildings.length} EDIFÍCIOS PARALISADOS!
+          </div>
         )}
-      </div>
-
-      {hasParalyzedBuildings && (
-        <div className="bg-red-500/10 border border-red-500/30 text-red-400 p-3 rounded-lg text-[11px] font-mono font-bold uppercase tracking-widest text-center flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(239,68,68,0.2)] animate-pulse mt-2">
-          <AlertTriangle size={18} /> ALERTA: VOCÊ TEM {paralyzedBuildings.length} EDIFÍCIOS PARALISADOS!
-        </div>
-      )}
-      {hasParalyzedPowerPlants && (
-        <div className="bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 p-3 rounded-lg text-[11px] font-mono font-bold uppercase tracking-widest text-center flex items-center justify-center gap-2">
-          <Zap size={18} /> AVISO: USINAS PARALISADAS NÃO ESTÃO GERANDO ENERGIA!
-        </div>
-      )}
-
-      {globalPollution > 0 && (
-        <div className={`p-3 rounded-lg text-[11px] font-mono font-bold uppercase tracking-widest text-center flex items-center justify-center gap-2 border ${globalPollution > 50 ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-orange-500/10 border-orange-500/30 text-orange-400'}`}>
-          <AlertTriangle size={18} /> A poluição está reduzindo sua produção e lucro em {(100 - (pollutionPenalty * 100)).toFixed(1)}%.
-        </div>
-      )}
-
-      <div>
-        <div className="flex items-center justify-between mb-3 pl-1">
-          <div className="flex items-center gap-2">
-            <div className="w-1 h-3 bg-primary/60 rounded-full" />
-            <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest font-mono">Armazém de Recursos</p>
+        {hasParalyzedPowerPlants && (
+          <div className="bg-yellow-500/10 border border-yellow-500/30 text-yellow-400 px-2.5 py-2 rounded-sm text-[10px] font-mono font-bold uppercase tracking-wider text-center flex items-center justify-center gap-2">
+            <Zap size={14} /> AVISO: USINAS PARALISADAS NÃO ESTÃO GERANDO ENERGIA!
           </div>
-          <div className="flex items-center gap-1.5 bg-surface-input border border-surface-border px-2.5 py-1 rounded-md text-primary font-mono text-xs font-bold shadow-inner">
-            <Clock size={14} /> <span>{timeLeft}</span>
+        )}
+        {globalPollution > 0 && (
+          <div className={`px-2.5 py-2 rounded-sm text-[10px] font-mono font-bold uppercase tracking-wider text-center flex items-center justify-center gap-2 border ${globalPollution > 50 ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-orange-500/10 border-orange-500/30 text-orange-400'}`}>
+            <AlertTriangle size={14} /> A poluição está reduzindo sua produção e lucro em {(100 - (pollutionPenalty * 100)).toFixed(1)}%.
+          </div>
+        )}
+
+        {/* ARMAZÉM */}
+        <div>
+          <div className="flex items-center gap-1.5 mb-1 pl-0.5">
+            <div className="w-1 h-3 bg-primary/60 rounded-sm shrink-0" />
+            <p className="text-[10px] font-bold text-white/60 uppercase tracking-widest font-mono">Armazém de Recursos</p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {warehouseResources.map((item) => (
+              <ItemCard key={item.label} icon={item.icon} label={item.label} value={Number(item.value ?? 0)} isMoney={item.isMoney} />
+            ))}
           </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {warehouseResources.map((item) => (
-            <ItemCard key={item.label} icon={item.icon} label={item.label} value={Number(item.value ?? 0)} isMoney={item.isMoney} />
-          ))}
-        </div>
-      </div>
 
-      <div>
-        <div className="flex items-center gap-2 mb-3 pl-1">
-          <div className="w-1 h-3 bg-primary/60 rounded-full" />
-          <p className="text-[10px] font-bold text-white/50 uppercase tracking-widest font-mono">Equipamentos Militares</p>
+        {/* MILITAR */}
+        <div>
+          <div className="flex items-center gap-1.5 mb-1 pl-0.5">
+            <div className="w-1 h-3 bg-primary/60 rounded-sm shrink-0" />
+            <p className="text-[10px] font-bold text-white/60 uppercase tracking-widest font-mono">Equipamentos Militares</p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {militaryItems.map((item) => (
+              <ItemCard key={item.label} {...item} />
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          {militaryItems.map((item) => (
-            <ItemCard key={item.label} {...item} />
-          ))}
-        </div>
+
       </div>
 
       {/* MODAL DE CONSTRUÇÃO */}
       {showBuildModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-sm border border-[#1B2A44] bg-[#0B1220] shadow-2xl">
 
-            <div className="flex justify-between items-center p-4 border-b border-surface-border">
-              <h3 className="text-white font-bold text-lg flex items-center gap-2">
-                <Hammer size={20} className="text-primary" /> Construir Edifício
-              </h3>
-              <button onClick={() => setShowBuildModal(false)} className="text-white/40 hover:text-white transition-colors">
-                <X size={20} />
+            <div className="flex items-center justify-between border-b border-[#1B2A44] p-3">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+                <h3 className="text-[11px] font-bold uppercase tracking-widest text-white flex items-center gap-1.5">
+                  <Hammer size={13} className="text-primary" /> Construir Edifício
+                </h3>
+              </div>
+              <button onClick={() => setShowBuildModal(false)} className="rounded-sm bg-[#101A2E] border border-[#1B2A44] p-1.5 text-white/60 hover:text-white transition-colors" aria-label="Fechar">
+                <X size={15} />
               </button>
             </div>
 
-            <div className="p-4 overflow-y-auto flex flex-col gap-4 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="sm:col-span-3">
-                  <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região de Construção</label>
+                  <label className="text-[10px] text-white/50 uppercase font-mono tracking-wider mb-1 block">Região de Construção</label>
                   <select
-                    className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none"
+                    className="w-full bg-[#101A2E] border border-[#1B2A44] rounded-sm p-2 text-[11px] text-white focus:border-primary focus:outline-none transition-colors"
                     value={selectedRegionId}
                     onChange={e => {
                       setSelectedRegionId(e.target.value)
@@ -333,10 +340,10 @@ export default function ControlePage() {
                   </select>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Edifício</label>
+                  <label className="text-[10px] text-white/50 uppercase font-mono tracking-wider mb-1 block">Edifício</label>
                   <select
                     disabled={!selectedRegionId}
-                    className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50"
+                    className="w-full bg-[#101A2E] border border-[#1B2A44] rounded-sm p-2 text-[11px] text-white focus:border-primary focus:outline-none transition-colors disabled:opacity-50"
                     value={selectedBuildingType}
                     onChange={e => setSelectedBuildingType(e.target.value)}
                   >
@@ -347,60 +354,56 @@ export default function ControlePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Qtd.</label>
+                  <label className="text-[10px] text-white/50 uppercase font-mono tracking-wider mb-1 block">Qtd.</label>
                   <input
                     type="number"
                     min={1}
                     placeholder="1"
                     value={buildingQuantity}
                     onChange={e => setBuildingQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none"
+                    className="w-full bg-[#101A2E] border border-[#1B2A44] rounded-sm p-2 text-[11px] text-white focus:border-primary focus:outline-none transition-colors"
                   />
                 </div>
               </div>
 
               {loadingPreview ? (
-                <div className="flex justify-center py-6"><Loader2 size={24} className="animate-spin text-primary" /></div>
+                <div className="flex justify-center py-6"><Loader2 size={22} className="animate-spin text-primary" /></div>
               ) : buildingPreview && (() => {
                 const prog = Number(buildingPreview.progressive_multiplier ?? 1)
                 const infl = Number(buildingPreview.inflation_multiplier ?? 1)
                 const existing = Number(buildingPreview.existing_qty ?? 0)
                 return (
-                  <div className="bg-black/40 border border-white/10 rounded-xl p-4 flex flex-col gap-4">
+                  <div className="bg-[#101A2E] border border-[#1B2A44] rounded-sm p-2.5 flex flex-col gap-3">
 
-                    {/* Topo: imagem + nome + QTD */}
-                    <div className="flex flex-col md:flex-row gap-4 relative">
+                    <div className="flex flex-col md:flex-row gap-2.5 relative">
                       {buildingPreview.image_url && (
-                        <div className="w-full md:w-1/3 h-32 rounded-lg overflow-hidden shrink-0 bg-black/50 border border-white/5">
+                        <div className="w-full md:w-1/3 h-28 rounded-sm overflow-hidden shrink-0 bg-black/50 border border-[#1B2A44]">
                           <img src={buildingPreview.image_url} alt={buildingPreview.name} className="w-full h-full object-cover" />
                         </div>
                       )}
 
-                      {/* ✅ BADGE QTD (já construídos) */}
-                      <div className="absolute top-1 right-1 bg-black/70 border border-white/15 rounded-md px-2 py-1 text-[10px] font-mono font-bold text-white/80 backdrop-blur-sm">
+                      <div className="absolute top-1 right-1 bg-black/80 border border-[#1B2A44] rounded-sm px-1.5 py-0.5 text-[9px] font-mono font-bold text-white/80 backdrop-blur-sm">
                         QTD: <span className="text-primary">{existing}</span>
                       </div>
 
                       <div className="flex flex-col flex-1 min-w-0">
-                        <h4 className="text-white font-bold text-lg mb-1">{buildingPreview.name}</h4>
-                        <div className="text-[10px] text-primary/80 font-mono uppercase tracking-wider mb-2">
+                        <h4 className="text-white font-bold text-[13px] mb-1">{buildingPreview.name}</h4>
+                        <div className="text-[9px] text-primary/80 font-mono uppercase tracking-wider mb-2">
                           {buildingPreview.category}
                         </div>
 
-                        {/* ✅ Fatores aplicados (inflação e progressivo) */}
-                        <div className="grid grid-cols-2 gap-2 text-[11px] font-mono mb-3">
-                          <div className="bg-black/40 border border-white/10 rounded px-2 py-1.5 flex flex-col">
+                        <div className="grid grid-cols-2 gap-1.5 text-[10px] font-mono mb-2.5">
+                          <div className="bg-black/40 border border-[#1B2A44] rounded-sm px-2 py-1.5 flex flex-col">
                             <span className="text-white/40 text-[9px] uppercase tracking-widest">Inflação</span>
                             <span className="text-yellow-300 font-bold">{fmtPct(infl)} <span className="text-white/40 font-normal">({fmtMul(infl)})</span></span>
                           </div>
-                          <div className="bg-black/40 border border-white/10 rounded px-2 py-1.5 flex flex-col">
+                          <div className="bg-black/40 border border-[#1B2A44] rounded-sm px-2 py-1.5 flex flex-col">
                             <span className="text-white/40 text-[9px] uppercase tracking-widest">Progressivo</span>
                             <span className="text-blue-300 font-bold">{fmtPct(prog)} <span className="text-white/40 font-normal">({fmtMul(prog)})</span></span>
                           </div>
                         </div>
 
-                        {/* ✅ Custos: base riscado + final ao lado, por recurso */}
-                        <div className="grid grid-cols-1 gap-x-4 gap-y-1 text-xs font-mono">
+                        <div className="grid grid-cols-1 gap-x-4 gap-y-0.5 text-[10px] font-mono">
                           {buildingPreview.cost_money > 0 && (
                             <CostRow label="Dinheiro" base={buildingPreview.cost_money} final={buildingPreview.final_money} isMoney />
                           )}
@@ -436,9 +439,9 @@ export default function ControlePage() {
                           )}
                         </div>
 
-                        <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-2 gap-2 text-[10px] font-mono text-white/50">
+                        <div className="mt-2.5 pt-2.5 border-t border-[#1B2A44] grid grid-cols-2 gap-1.5 text-[10px] font-mono text-white/50">
                           {buildingPreview.produces && buildingPreview.produces_qty > 0 && (
-                            <div className="col-span-2 text-blue-400">
+                            <div className="col-span-2 text-primary">
                               Produz: {buildingPreview.produces_qty}x {buildingPreview.produces}
                             </div>
                           )}
@@ -458,7 +461,7 @@ export default function ControlePage() {
                             </div>
                           )}
                           {buildingPreview.pollution_reduce > 0 && (
-                            <div className="text-emerald-400 col-span-2">
+                            <div className="text-green-400 col-span-2">
                               Poluição Reduzida: -{buildingPreview.pollution_reduce}
                             </div>
                           )}
@@ -473,9 +476,9 @@ export default function ControlePage() {
               <button
                 onClick={handleBuild}
                 disabled={!selectedRegionId || !selectedBuildingType || Number(buildingQuantity) < 1 || isBuilding}
-                className="mt-2 w-full bg-primary hover:bg-primary-light disabled:opacity-50 text-white font-bold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
+                className="mt-1 w-full bg-primary hover:bg-primary-dark disabled:opacity-50 text-[#05202E] font-black py-2.5 rounded-sm transition-colors flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wider shadow-[0_0_10px_rgba(56,189,248,0.25)]"
               >
-                {isBuilding ? <Loader2 size={18} className="animate-spin" /> : <Hammer size={18} />}
+                {isBuilding ? <Loader2 size={15} className="animate-spin" /> : <Hammer size={15} />}
                 {isBuilding ? 'Construindo...' : 'Confirmar Construção'}
               </button>
 
@@ -486,23 +489,26 @@ export default function ControlePage() {
 
       {/* MODAL DE DEMOLIÇÃO */}
       {showDemolishModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#1a1a2e] border border-surface-border rounded-xl w-full max-w-md flex flex-col shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-sm border border-[#1B2A44] bg-[#0B1220] shadow-2xl">
 
-            <div className="flex justify-between items-center p-4 border-b border-surface-border">
-              <h3 className="text-white font-bold text-lg flex items-center gap-2">
-                <Trash2 size={20} className="text-red-500" /> Demolir Edifício
-              </h3>
-              <button onClick={() => setShowDemolishModal(false)} className="text-white/40 hover:text-white transition-colors">
-                <X size={20} />
+            <div className="flex items-center justify-between border-b border-[#1B2A44] p-3">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1 h-3.5 bg-red-500 rounded-sm shrink-0" />
+                <h3 className="text-[11px] font-bold uppercase tracking-widest text-white flex items-center gap-1.5">
+                  <Trash2 size={13} className="text-red-400" /> Demolir Edifício
+                </h3>
+              </div>
+              <button onClick={() => setShowDemolishModal(false)} className="rounded-sm bg-[#101A2E] border border-[#1B2A44] p-1.5 text-white/60 hover:text-white transition-colors" aria-label="Fechar">
+                <X size={15} />
               </button>
             </div>
 
-            <div className="p-4 flex flex-col gap-4">
+            <div className="p-3 flex flex-col gap-3">
               <div>
-                <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Região</label>
+                <label className="text-[10px] text-white/50 uppercase font-mono tracking-wider mb-1 block">Região</label>
                 <select
-                  className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none"
+                  className="w-full bg-[#101A2E] border border-[#1B2A44] rounded-sm p-2 text-[11px] text-white focus:border-primary focus:outline-none transition-colors"
                   value={demolishRegionId}
                   onChange={e => {
                     setDemolishRegionId(e.target.value)
@@ -515,10 +521,10 @@ export default function ControlePage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Edifício</label>
+                <label className="text-[10px] text-white/50 uppercase font-mono tracking-wider mb-1 block">Edifício</label>
                 <select
                   disabled={!demolishRegionId}
-                  className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none disabled:opacity-50"
+                  className="w-full bg-[#101A2E] border border-[#1B2A44] rounded-sm p-2 text-[11px] text-white focus:border-primary focus:outline-none transition-colors disabled:opacity-50"
                   value={demolishBuildingType}
                   onChange={e => setDemolishBuildingType(e.target.value)}
                 >
@@ -532,28 +538,30 @@ export default function ControlePage() {
               </div>
 
               <div>
-                <label className="text-xs text-white/50 uppercase font-mono mb-1 block">Qtd. a Demolir</label>
+                <label className="text-[10px] text-white/50 uppercase font-mono tracking-wider mb-1 block">Qtd. a Demolir</label>
                 <input
                   type="number"
                   min={1}
                   placeholder="1"
                   value={demolishQuantity}
                   onChange={e => setDemolishQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                  className="w-full bg-black/50 border border-white/10 rounded p-2 text-white text-sm focus:border-primary focus:outline-none"
+                  className="w-full bg-[#101A2E] border border-[#1B2A44] rounded-sm p-2 text-[11px] text-white focus:border-primary focus:outline-none transition-colors"
                 />
               </div>
 
-              <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-3 text-xs text-red-400 mt-2">
-                <p className="font-bold mb-1 flex items-center gap-1"><Info size={14} /> Aviso</p>
+              <div className="bg-red-500/10 border border-red-500/20 rounded-sm p-2.5 text-[10px] text-red-400">
+                <p className="font-bold mb-1 flex items-center gap-1 uppercase tracking-wider">
+                  <Info size={12} /> Aviso
+                </p>
                 <p>Ao demolir, <strong>nenhum recurso será reembolsado</strong>. O edifício será destruído, reduzindo a poluição e encerrando seus benefícios.</p>
               </div>
 
               <button
                 onClick={handleDemolish}
                 disabled={!demolishRegionId || !demolishBuildingType || Number(demolishQuantity) < 1 || isDemolishing}
-                className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-bold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
+                className="w-full bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-black py-2.5 rounded-sm transition-colors flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wider"
               >
-                {isDemolishing ? <Loader2 size={18} className="animate-spin" /> : <Trash2 size={18} />}
+                {isDemolishing ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
                 {isDemolishing ? 'Demolindo...' : 'Confirmar Demolição'}
               </button>
 
@@ -569,14 +577,14 @@ export default function ControlePage() {
 function ItemCard({ icon, label, value, isMoney = false }: { icon: React.ReactNode; label: string; value?: number; isMoney?: boolean }) {
   const displayValue = isMoney ? formatMoney(Number(value ?? 0)) : formatNumber(Number(value ?? 0))
   return (
-    <div className="bg-surface-card border border-surface-border rounded-lg p-3.5 flex flex-col gap-1 shadow-lg hover:border-primary/40 transition-colors group">
-      <div className="flex items-center justify-between">
-        <span className="text-primary/70 group-hover:text-primary transition-colors">{icon}</span>
-        <span className="text-[9px] font-bold font-mono uppercase text-white/50 tracking-widest">{label}</span>
+    <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-2.5 flex flex-col gap-1 shadow-lg hover:border-primary/40 transition-colors group">
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-primary/70 group-hover:text-primary transition-colors shrink-0">{icon}</span>
+        <span className="text-[9px] font-bold font-mono uppercase text-white/50 tracking-widest truncate">{label}</span>
       </div>
-      <div className="h-px bg-surface-border my-1.5 w-full" />
+      <div className="h-px bg-[#1B2A44] my-1 w-full" />
       <div className="flex justify-end pt-0.5">
-        <span className={`text-sm font-bold font-mono tracking-wider ${isMoney ? 'text-primary' : 'text-white'}`}>{displayValue}</span>
+        <span className={`text-[12px] font-bold font-mono tracking-wider truncate ${isMoney ? 'text-primary' : 'text-white'}`}>{displayValue}</span>
       </div>
     </div>
   )

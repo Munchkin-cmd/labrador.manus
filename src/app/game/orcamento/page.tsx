@@ -2,38 +2,40 @@
 
 import { useEco } from '@/hooks/useEco'
 import { formatMoney, formatNumber } from '@/utils/format'
-import { 
-  Coins, Wheat, Pickaxe, Factory, Droplet, Zap, ArrowRightLeft, 
+import {
+  Coins, Wheat, Pickaxe, Factory, Droplet, Zap, ArrowRightLeft,
   Users, TrendingUp, AlertTriangle, Trees, Droplets, Box, Home, UserPlus
 } from 'lucide-react'
 
 const RESOURCE_ICONS: Record<string, React.ReactNode> = {
-  food: <Wheat size={16} />, 
-  gold: <Coins size={16} />, 
-  iron: <Pickaxe size={16} />,
-  oil: <Droplet size={16} />, 
-  wood: <Trees size={16} />, 
-  uranium: <Zap size={16} />,
-  coal: <Factory size={16} />, 
-  steel: <Box size={16} />, 
-  water: <Droplets size={16} />,
-  concrete: <Box size={16} />, 
-  energy: <Zap size={16} />,
+  food: <Wheat size={13} />,
+  gold: <Coins size={13} />,
+  iron: <Pickaxe size={13} />,
+  oil: <Droplet size={13} />,
+  wood: <Trees size={13} />,
+  uranium: <Zap size={13} />,
+  coal: <Factory size={13} />,
+  steel: <Box size={13} />,
+  water: <Droplets size={13} />,
+  concrete: <Box size={13} />,
+  energy: <Zap size={13} />,
 }
 
 const RESOURCE_NAMES: Record<string, string> = {
-  food: 'Comida', 
-  gold: 'Ouro', 
-  iron: 'Ferro', 
-  oil: 'Petróleo', 
+  food: 'Comida',
+  gold: 'Ouro',
+  iron: 'Ferro',
+  oil: 'Petróleo',
   wood: 'Madeira',
-  uranium: 'Urânio', 
-  coal: 'Carvão', 
-  steel: 'Aço', 
-  water: 'Água', 
-  concrete: 'Concreto', 
-  energy: 'Energia'
+  uranium: 'Urânio',
+  coal: 'Carvão',
+  steel: 'Aço',
+  water: 'Água',
+  concrete: 'Concreto',
+  energy: 'Energia',
 }
+
+type ResourceBalance = { prod?: number; cons?: number }
 
 export default function OrcamentoPage() {
   const { economy, buildings, economyRpc, loading, error } = useEco()
@@ -41,10 +43,13 @@ export default function OrcamentoPage() {
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-8">
-        <AlertTriangle size={48} className="text-red-400 mb-4" />
-        <p className="text-white/80 font-bold mb-2 uppercase tracking-widest">Erro no Banco de Dados</p>
-        <p className="text-red-400 font-mono text-sm max-w-lg mb-4">{error}</p>
-        <button onClick={() => window.location.reload()} className="px-6 py-2 bg-primary hover:bg-primary-light rounded-lg text-white font-bold transition">
+        <AlertTriangle size={40} className="text-red-400 mb-3" />
+        <p className="text-white/80 font-bold mb-1 text-[11px] uppercase tracking-widest">Erro no Banco de Dados</p>
+        <p className="text-red-400 font-mono text-[11px] max-w-lg mb-3">{error}</p>
+        <button
+          onClick={() => window.location.reload()}
+          className="px-4 py-2 bg-primary hover:bg-primary-dark text-[#05202E] rounded-sm font-black text-[11px] uppercase tracking-wider transition-colors shadow-[0_0_10px_rgba(56,189,248,0.25)]"
+        >
           Recarregar Página
         </button>
       </div>
@@ -54,164 +59,237 @@ export default function OrcamentoPage() {
   if (loading || !economy || !economyRpc) return <Loading />
 
   const taxRevenue = Number(economyRpc.gross_revenue) || 0
-  
+
   const grossProfit = (buildings || [])
     .filter(b => b.is_built && b.is_active)
-    .reduce((acc, b) => acc + (Number((b.building_catalog as any)?.profit_money || 0) * Number(b.quantity || 0)), 0)
+    .reduce(
+      (acc, b) => acc + (Number((b.building_catalog as { profit_money?: number } | null)?.profit_money || 0) * Number(b.quantity || 0)),
+      0,
+    )
 
   const totalTurnRevenue = taxRevenue + grossProfit
   const totalTurnExpenses = Number(economyRpc.expenses) || 0
   const netTurn = totalTurnRevenue - totalTurnExpenses
-  
-  const exports = Number(economy.exports) || 0
-  const imports = Number(economy.imports) || 0
-  const tradeBalance = exports - imports
+
+  const exportsValue = Number(economy.exports) || 0
+  const importsValue = Number(economy.imports) || 0
+  const tradeBalance = exportsValue - importsValue
 
   const inflation = Number(economyRpc.inflation) || 0
-  const idh = Number((economy as any).idh) || 0
-  const popGrowth = Number((economy as any).population_growth) || 0
-  
+  const econExtra = economy as { idh?: number; population_growth?: number }
+  const idh = Number(econExtra.idh) || 0
+  const popGrowth = Number(econExtra.population_growth) || 0
+
   const incomeRate = Number(economyRpc.income_rate) || 0
   const manufacturingRate = Number(economyRpc.manufacturing_rate) || 0
   const propertyRate = Number(economyRpc.property_rate) || 0
 
-  const resources = (economyRpc.resources_balance as any) || {}
+  const resources = (economyRpc.resources_balance ?? {}) as Record<string, ResourceBalance>
 
   return (
-    <div className="flex flex-col gap-6 pb-10 min-h-screen w-full max-w-4xl mx-auto px-4 sm:px-6 pt-68">
-      
-      <div className="flex items-center gap-2 mb-2 pl-1">
-        <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
-        <p className="text-xs font-bold tracking-widest text-white uppercase font-mono">Orçamento</p>
-      </div>
+    <div className="flex flex-col w-full pb-12 pt-68">
+      <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex items-center justify-between">
-          <div>
-            <p className="text-[10px] text-white/40 uppercase font-mono tracking-widest mb-1">IDH</p>
-            <p className="text-xl font-bold font-mono text-blue-400">{idh.toFixed(3)}</p>
-          </div>
-          <div className="p-2 bg-blue-500/10 rounded-lg"><TrendingUp size={20} className="text-blue-400" /></div>
-        </div>
-        
-        <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex items-center justify-between">
-          <div>
-            <p className="text-[10px] text-white/40 uppercase font-mono tracking-widest mb-1">População</p>
-            <p className="text-xl font-bold font-mono text-purple-400">{formatNumber(Number(economyRpc.total_population) || 0)}</p>
-          </div>
-          <div className="p-2 bg-purple-500/10 rounded-lg"><Users size={20} className="text-purple-400" /></div>
-        </div>
-
-        <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex items-center justify-between">
-          <div>
-            <p className="text-[10px] text-white/40 uppercase font-mono tracking-widest mb-1">Cresc. Populacional</p>
-            <p className="text-xl font-bold font-mono text-green-400">+{popGrowth.toFixed(1)}%</p>
-          </div>
-          <div className="p-2 bg-green-500/10 rounded-lg"><UserPlus size={20} className="text-green-400" /></div>
-        </div>
-
-        <div className="bg-surface-card border border-surface-border rounded-lg p-4 shadow-lg flex items-center justify-between">
-          <div>
-            <p className="text-[10px] text-white/40 uppercase font-mono tracking-widest mb-1">Inflação do Ciclo</p>
-            <p className={`text-xl font-bold font-mono ${inflation > 10 ? 'text-red-400' : 'text-yellow-400'}`}>
-              {inflation.toFixed(1)}%
-            </p>
-          </div>
-          <div className={`p-2 rounded-lg ${inflation > 10 ? 'bg-red-500/10' : 'bg-yellow-500/10'}`}>
-            <AlertTriangle size={20} className={inflation > 10 ? 'text-red-400' : 'text-yellow-400'} />
+        {/* HEADER */}
+        <div className="flex items-center gap-1.5 mb-1 pl-0.5 w-full mt-0.5">
+          <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+          <div className="text-[11px] font-bold text-white uppercase tracking-widest flex-1">
+            ORÇAMENTO
           </div>
         </div>
-      </div>
 
-      <Section title="Receitas Brutas" color="bg-blue-500">
-        <TableRow label={`Imposto de Renda (${incomeRate}%)`} value={Number(economyRpc.income_tax) || 0} icon={<Users size={16} />} />
-        <TableRow label={`Imposto Manufatureiro (${manufacturingRate}%)`} value={Number(economyRpc.manufacturing_tax) || 0} icon={<Factory size={16} />} />
-        <TableRow label={`Imposto Predial (${propertyRate}%)`} value={Number(economyRpc.property_tax) || 0} icon={<Home size={16} />} />
-        <TableRow label="Lucro Bruto (Edifícios)" value={grossProfit} icon={<Coins size={16} />} />
-        <div className="mt-2 border-t border-surface-border pt-2">
-          <TableRow label="Total de Receitas" value={totalTurnRevenue} isTotal />
+        {/* MÉTRICAS PRINCIPAIS */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <MetricCard
+            label="IDH"
+            value={idh.toFixed(3)}
+            valueColor="text-primary"
+            icon={<TrendingUp size={14} />}
+            iconBg="bg-primary/10 text-primary border-primary/20"
+          />
+          <MetricCard
+            label="População"
+            value={formatNumber(Number(economyRpc.total_population) || 0)}
+            valueColor="text-purple-400"
+            icon={<Users size={14} />}
+            iconBg="bg-purple-500/10 text-purple-400 border-purple-500/20"
+          />
+          <MetricCard
+            label="Cresc. Populacional"
+            value={`+${popGrowth.toFixed(1)}%`}
+            valueColor="text-green-400"
+            icon={<UserPlus size={14} />}
+            iconBg="bg-green-500/10 text-green-400 border-green-500/20"
+          />
+          <MetricCard
+            label="Inflação do Ciclo"
+            value={`${inflation.toFixed(1)}%`}
+            valueColor={inflation > 10 ? 'text-red-400' : 'text-yellow-400'}
+            icon={<AlertTriangle size={14} />}
+            iconBg={inflation > 10
+              ? 'bg-red-500/10 text-red-400 border-red-500/20'
+              : 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'}
+          />
         </div>
-      </Section>
 
-      <Section title="Despesas Brutas" color="bg-red-500">
-        <TableRow label="Manutenção de Infraestrutura" value={Number(economyRpc.building_maintenance) || 0} />
-        <TableRow label="Manutenção Militar" value={Number(economyRpc.military_maintenance) || 0} />
-        <div className="mt-2 border-t border-surface-border pt-2">
-          <TableRow label="Total de Despesas" value={totalTurnExpenses} isTotal />
-        </div>
-      </Section>
+        {/* RECEITAS BRUTAS */}
+        <Section title="Receitas Brutas">
+          <TableRow label={`Imposto de Renda (${incomeRate}%)`} value={Number(economyRpc.income_tax) || 0} icon={<Users size={13} />} />
+          <TableRow label={`Imposto Manufatureiro (${manufacturingRate}%)`} value={Number(economyRpc.manufacturing_tax) || 0} icon={<Factory size={13} />} />
+          <TableRow label={`Imposto Predial (${propertyRate}%)`} value={Number(economyRpc.property_tax) || 0} icon={<Home size={13} />} />
+          <TableRow label="Lucro Bruto (Edifícios)" value={grossProfit} icon={<Coins size={13} />} />
+          <div className="mt-1 border-t border-[#1B2A44] pt-1">
+            <TableRow label="Total de Receitas" value={totalTurnRevenue} isTotal moneyColor="text-primary" />
+          </div>
+        </Section>
 
-      <Section title="Comércio Exterior" color="bg-indigo-500">
-        <TableRow label="Exportações" value={exports} icon={<ArrowRightLeft size={16} />} />
-        <TableRow label="Importações" value={imports} />
-        <div className="mt-2 border-t border-surface-border pt-2">
-          <TableRow label="Saldo Comercial" value={tradeBalance} isTotal moneyColor={tradeBalance >= 0 ? 'text-green-400' : 'text-red-400'} />
-        </div>
-      </Section>
+        {/* DESPESAS BRUTAS */}
+        <Section title="Despesas Brutas">
+          <TableRow label="Manutenção de Infraestrutura" value={Number(economyRpc.building_maintenance) || 0} />
+          <TableRow label="Manutenção Militar" value={Number(economyRpc.military_maintenance) || 0} />
+          <div className="mt-1 border-t border-[#1B2A44] pt-1">
+            <TableRow label="Total de Despesas" value={totalTurnExpenses} isTotal moneyColor="text-red-400" />
+          </div>
+        </Section>
 
-      <Section title="Resultado Líquido do Ciclo" color="bg-green-500">
-        <TableRow label="Dinheiro" value={netTurn} isTotal moneyColor={netTurn >= 0 ? 'text-green-400' : 'text-red-400'} />
-      </Section>
+        {/* COMÉRCIO EXTERIOR */}
+        <Section title="Comércio Exterior">
+          <TableRow label="Exportações" value={exportsValue} icon={<ArrowRightLeft size={13} />} />
+          <TableRow label="Importações" value={importsValue} />
+          <div className="mt-1 border-t border-[#1B2A44] pt-1">
+            <TableRow
+              label="Saldo Comercial"
+              value={tradeBalance}
+              isTotal
+              moneyColor={tradeBalance >= 0 ? 'text-green-400' : 'text-red-400'}
+            />
+          </div>
+        </Section>
 
-      <Section title="Utilização de Recursos (por turno)" color="bg-purple-500">
-        {Object.keys(RESOURCE_NAMES).map((key) => {
-          const data = resources[key] || { prod: 0, cons: 0 }
-          const prod = Number(data.prod) || 0
-          const cons = Number(data.cons) || 0
-          const balance = prod - cons
-          const isPositive = balance >= 0
+        {/* RESULTADO LÍQUIDO */}
+        <Section title="Resultado Líquido do Ciclo">
+          <TableRow
+            label="Dinheiro"
+            value={netTurn}
+            isTotal
+            moneyColor={netTurn >= 0 ? 'text-green-400' : 'text-red-400'}
+          />
+        </Section>
 
-          return (
-            <div key={key} className="flex items-center justify-between py-2 border-b border-surface-border last:border-0">
-              <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider text-white/70">
-                <span className="text-primary/60">{RESOURCE_ICONS[key] || <Box size={16} />}</span>
-                <span>{RESOURCE_NAMES[key]}</span>
+        {/* UTILIZAÇÃO DE RECURSOS */}
+        <Section title="Utilização de Recursos (por turno)">
+          {Object.keys(RESOURCE_NAMES).map((key) => {
+            const data = resources[key] || { prod: 0, cons: 0 }
+            const prod = Number(data.prod) || 0
+            const cons = Number(data.cons) || 0
+            const balance = prod - cons
+            const isPositive = balance >= 0
+
+            return (
+              <div
+                key={key}
+                className="flex items-center justify-between py-1.5 border-b border-[#1B2A44] last:border-0"
+              >
+                <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-white/70">
+                  <span className="text-primary/70 shrink-0">{RESOURCE_ICONS[key] || <Box size={13} />}</span>
+                  <span>{RESOURCE_NAMES[key]}</span>
+                </div>
+                <div className="flex items-center gap-2 text-[10px] font-mono">
+                  <span className="text-white/50">PROD: {formatNumber(prod)}</span>
+                  <span className="text-white/25">/</span>
+                  <span className="text-white/50">CONS: {formatNumber(cons)}</span>
+                  <span className={`font-bold ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
+                    {isPositive ? '+' : ''}{formatNumber(balance)}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-4 text-[10px] font-mono">
-                <span className="text-white/50">PROD: {formatNumber(prod)}</span>
-                <span className="text-white/30">/</span>
-                <span className="text-white/50">CONS: {formatNumber(cons)}</span>
-                <span className={`font-bold ${isPositive ? 'text-green-400' : 'text-red-400'}`}>
-                  {isPositive ? '+' : ''}{formatNumber(balance)}
-                </span>
-              </div>
-            </div>
-          )
-        })}
-      </Section>
+            )
+          })}
+        </Section>
 
+      </div>
     </div>
   )
 }
 
-function Section({ title, children, color }: { title: string; children: React.ReactNode; color?: string }) {
+function MetricCard({
+  label, value, valueColor, icon, iconBg,
+}: {
+  label: string
+  value: string
+  valueColor: string
+  icon: React.ReactNode
+  iconBg: string
+}) {
   return (
-    <div className="rounded-lg border border-surface-border overflow-hidden bg-surface-card shadow-lg">
-      <div className="px-4 py-3 bg-surface-input border-b border-surface-border flex items-center gap-2">
-        <div className={`w-1.5 h-3 rounded-full ${color || 'bg-primary'}`} />
-        <p className="text-white font-bold text-xs font-mono uppercase tracking-widest">{title}</p>
+    <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-2.5 shadow-lg flex items-center justify-between gap-2">
+      <div className="min-w-0">
+        <p className="text-[9px] text-white/40 uppercase font-mono tracking-widest mb-0.5 truncate">
+          {label}
+        </p>
+        <p className={`text-base font-bold font-mono ${valueColor} truncate`}>
+          {value}
+        </p>
       </div>
-      <div className="p-4 flex flex-col gap-1">{children}</div>
+      <div className={`w-8 h-8 rounded-sm border flex items-center justify-center shrink-0 ${iconBg}`}>
+        {icon}
+      </div>
     </div>
   )
 }
 
-function TableRow({ label, value, icon, isTotal = false, moneyColor = 'text-white' }: { label: string; value: number; icon?: React.ReactNode; isTotal?: boolean; moneyColor?: string }) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className={`flex items-center justify-between py-2 ${isTotal ? 'bg-surface-input -mx-2 px-2 rounded-md mt-1 border border-surface-border' : 'border-b border-surface-border last:border-0'}`}>
-      <div className="flex items-center gap-2">
-        {icon && <span className="text-primary/60">{icon}</span>}
-        <span className={`text-[11px] font-mono uppercase tracking-wider ${isTotal ? 'text-white font-bold' : 'text-white/60'}`}>
+    <div className="flex flex-col">
+      <div className="flex items-center gap-1.5 mb-1 pl-0.5 w-full mt-0.5">
+        <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+        <div className="text-[11px] font-bold text-white uppercase tracking-widest flex-1">
+          {title}
+        </div>
+      </div>
+      <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-2.5 md:p-3 shadow-lg flex flex-col gap-0.5">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function TableRow({
+  label, value, icon, isTotal = false, moneyColor = 'text-white',
+}: {
+  label: string
+  value: number
+  icon?: React.ReactNode
+  isTotal?: boolean
+  moneyColor?: string
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between py-1.5 ${
+        isTotal
+          ? 'bg-[#101A2E] -mx-1.5 px-1.5 rounded-sm mt-0.5 border border-[#1B2A44]'
+          : 'border-b border-[#1B2A44] last:border-0'
+      }`}
+    >
+      <div className="flex items-center gap-1.5 min-w-0">
+        {icon && <span className="text-primary/70 shrink-0">{icon}</span>}
+        <span className={`text-[11px] font-mono uppercase tracking-wider truncate ${isTotal ? 'text-white font-bold' : 'text-white/60'}`}>
           {label}
         </span>
       </div>
-      <div className={`flex items-center gap-4 text-xs font-mono ${moneyColor}`}>
-        <span className={isTotal ? 'font-bold text-sm' : ''}>{formatMoney(Number(value) || 0)}</span>
+      <div className={`flex items-center gap-2 font-mono shrink-0 ${moneyColor}`}>
+        <span className={isTotal ? 'font-bold text-[12px]' : 'text-[11px]'}>
+          {formatMoney(Number(value) || 0)}
+        </span>
       </div>
     </div>
   )
 }
 
 function Loading() {
-  return <div className="flex items-center justify-center min-h-[60vh]"><div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+    </div>
+  )
 }

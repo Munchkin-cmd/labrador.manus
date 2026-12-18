@@ -1,10 +1,12 @@
 'use client'
+
 import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase/client'
 import { useAuthStore } from '@/store/authStore'
 import { CATEGORIES } from '@/hooks/useFeed'
+import type { Database } from '@/lib/database'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkBreaks from 'remark-breaks'
@@ -14,7 +16,8 @@ import LinkPreview from '@/components/LinkPreview'
 import {
   ArrowLeft, Eye, Send, Bold, Italic, Underline,
   List, ListOrdered, Link as LinkIcon,
-  X, Loader2, Palette, Paperclip, Image, Video, Music, FileText
+  X, Loader2, Palette, Paperclip, Image as ImageIcon,
+  Video, Music, FileText, CheckCircle, AlertCircle
 } from 'lucide-react'
 
 const sanitizeSchema = {
@@ -22,7 +25,9 @@ const sanitizeSchema = {
   attributes: {
     ...(defaultSchema?.attributes || {}),
     span: [...(defaultSchema?.attributes?.span || []), 'className', 'style'],
-    u: [], b: [], i: [],
+    u: [],
+    b: [],
+    i: [],
     a: [...(defaultSchema?.attributes?.a || []), 'target', 'rel', 'href', 'className'],
     img: [...(defaultSchema?.attributes?.img || []), 'src', 'alt', 'className', 'width', 'height'],
     video: [...(defaultSchema?.attributes?.video || []), 'src', 'controls', 'className', 'width', 'height'],
@@ -32,6 +37,8 @@ const sanitizeSchema = {
   tagNames: [...(defaultSchema?.tagNames || []), 'u', 'span', 'img', 'video', 'audio', 'source', 'b', 'i'],
 }
 
+type ArticleInsert = Database['public']['Tables']['articles']['Insert']
+
 export default function NovoArtigoPage() {
   const router = useRouter()
   const { country } = useAuthStore()
@@ -39,7 +46,7 @@ export default function NovoArtigoPage() {
   const [preview, setPreview] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  
+
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -57,15 +64,15 @@ export default function NovoArtigoPage() {
     { name: 'Branco', class: 'text-white' },
     { name: 'Cinza', class: 'text-gray-300' },
     { name: 'Vermelho', class: 'text-red-400' },
-    { name: 'Verde', class: 'text-green-400' },
-    { name: 'Azul', class: 'text-blue-400' },
+    { name: 'Verde', class: 'text-emerald-400' },
+    { name: 'Azul', class: 'text-primary' },
     { name: 'Amarelo', class: 'text-yellow-400' },
     { name: 'Roxo', class: 'text-purple-400' },
     { name: 'Rosa', class: 'text-pink-400' },
   ]
 
   // ─── FUNÇÕES DO EDITOR ──────────────────────────────────
-  function insertText(prefix: string = '', suffix: string = '') {
+  function insertText(prefix = '', suffix = '') {
     const textarea = textareaRef.current
     if (!textarea) return
     const start = textarea.selectionStart
@@ -102,13 +109,16 @@ export default function NovoArtigoPage() {
     if (!textarea) return
     const start = textarea.selectionStart
     const text = textarea.value
-    let lineStart = text.lastIndexOf('\n', start - 1) + 1
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1
     const lineEnd = text.indexOf('\n', start) === -1 ? text.length : text.indexOf('\n', start)
     const currentLine = text.substring(lineStart, lineEnd)
     const newLine = currentLine.startsWith('## ') ? currentLine.substring(3) : '## ' + currentLine
     const newText = text.substring(0, lineStart) + newLine + text.substring(lineEnd)
     setForm(prev => ({ ...prev, content: newText }))
-    setTimeout(() => { textarea.focus(); textarea.selectionStart = textarea.selectionEnd = lineStart + newLine.length }, 10)
+    setTimeout(() => {
+      textarea.focus()
+      textarea.selectionStart = textarea.selectionEnd = lineStart + newLine.length
+    }, 10)
   }
 
   function insertList() {
@@ -116,12 +126,12 @@ export default function NovoArtigoPage() {
     if (!textarea) return
     const start = textarea.selectionStart
     const text = textarea.value
-    let lineStart = text.lastIndexOf('\n', start - 1) + 1
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1
     const currentLine = text.substring(lineStart, start)
     const newLine = currentLine.trim().startsWith('- ') ? currentLine : `- ${currentLine}`
     const newText = text.substring(0, lineStart) + '\n' + newLine + text.substring(start)
     setForm(prev => ({ ...prev, content: newText }))
-    setTimeout(() => { textarea.focus(); }, 10)
+    setTimeout(() => { textarea.focus() }, 10)
   }
 
   function insertNumberedList() {
@@ -129,12 +139,12 @@ export default function NovoArtigoPage() {
     if (!textarea) return
     const start = textarea.selectionStart
     const text = textarea.value
-    let lineStart = text.lastIndexOf('\n', start - 1) + 1
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1
     const currentLine = text.substring(lineStart, start)
     const newLine = currentLine.trim().match(/^\d+\. /) ? currentLine : `1. ${currentLine}`
     const newText = text.substring(0, lineStart) + '\n' + newLine + text.substring(start)
     setForm(prev => ({ ...prev, content: newText }))
-    setTimeout(() => { textarea.focus(); }, 10)
+    setTimeout(() => { textarea.focus() }, 10)
   }
 
   // ─── UPLOAD E INSERÇÃO NO CURSOR ──────────────────────────────
@@ -159,38 +169,32 @@ export default function NovoArtigoPage() {
       const fileName = `article_${Date.now()}_${Math.random().toString(36).substring(2)}.${fileExt}`
       const filePath = `articles/${fileName}`
 
-      // 1. Faz o upload para o Supabase Storage
       const { error: uploadError } = await supabase.storage
         .from('media')
         .upload(filePath, file, { cacheControl: '3600', upsert: false })
 
       if (uploadError) throw uploadError
 
-      // 2. Pega a URL pública do arquivo
       const { data: urlData } = supabase.storage.from('media').getPublicUrl(filePath)
       const publicUrl = urlData.publicUrl
 
-      // 3. Define a tag HTML com base no tipo
       let htmlTag = ''
       if (uploadingType === 'image') {
-        htmlTag = `\n<img src="${publicUrl}" alt="Imagem" class="rounded-lg max-w-full my-4 border border-white/10" />\n`
+        htmlTag = `\n<img src="${publicUrl}" alt="Imagem" class="rounded-sm max-w-full my-4 border border-[#1B2A44]" />\n`
       } else if (uploadingType === 'video') {
-        htmlTag = `\n<video src="${publicUrl}" controls class="rounded-lg max-w-full my-4 border border-white/10"></video>\n`
+        htmlTag = `\n<video src="${publicUrl}" controls class="rounded-sm max-w-full my-4 border border-[#1B2A44]"></video>\n`
       } else if (uploadingType === 'audio') {
         htmlTag = `\n<audio src="${publicUrl}" controls class="w-full my-4"></audio>\n`
       } else {
-        htmlTag = `\n<a href="${publicUrl}" target="_blank" class="text-primary underline my-4 inline-block font-bold">📄 Baixar Arquivo Anexado</a>\n`
+        htmlTag = `\n<a href="${publicUrl}" target="_blank" class="text-primary underline my-4 inline-block font-bold">Baixar Arquivo Anexado</a>\n`
       }
 
-      // 4. Insere a tag no texto onde o cursor está
       insertText(htmlTag, '')
-      
-    } catch (err: any) {
-      setError(err.message || 'Erro ao fazer upload da mídia.')
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Erro ao fazer upload da mídia.')
     } finally {
       setUploadingMedia(false)
       setUploadingType(null)
-      // Limpa o input para permitir subir o mesmo arquivo de novo
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
   }
@@ -201,12 +205,12 @@ export default function NovoArtigoPage() {
     if (!form.title.trim()) return setError('Digite o título.')
     if (!form.content.trim()) return setError('Digite o conteúdo.')
 
-    setLoading(true); setError(''); setSuccess('')
-    
+    setLoading(true)
+    setError('')
+    setSuccess('')
+
     try {
-      // ✅ A mídia está dentro do content (HTML). 
-      // As colunas antigas recebem null para não dar erro.
-      const payload: any = {
+      const payload: ArticleInsert = {
         country_id: country.id,
         title: form.title,
         content: form.content,
@@ -216,138 +220,319 @@ export default function NovoArtigoPage() {
         audio_url: null,
         file_url: null,
         media_type: null,
-        likes: 0, dislikes: 0,
+        likes: 0,
+        dislikes: 0,
       }
 
       const { error: dbError } = await supabase.from('articles').insert(payload)
       if (dbError) throw dbError
 
-      setSuccess('✅ Artigo publicado com sucesso!')
+      setSuccess('Artigo publicado com sucesso.')
       setTimeout(() => router.push('/game/feed'), 2000)
-
-    } catch (err: any) {
-      setError(err.message || 'Erro ao publicar')
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Erro ao publicar')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    // ✅ CORREÇÃO AQUI: pt-4 alterado para pt-20 para compensar o Header fixo
-    <div className="max-w-4xl mx-auto pb-10 px-4 pt-68">
-      <div className="flex items-center gap-4 mb-6">
-        <Link href="/game/feed" className="text-white/50 hover:text-white transition-colors p-2 -ml-2"><ArrowLeft size={24} /></Link>
-        <h1 className="text-2xl font-bold text-white">Novo Artigo</h1>
-      </div>
+    <div className="flex flex-col w-full pb-12 pt-68">
+      <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
 
-      <div className="bg-[#1a1a1a] border border-white/5 rounded-xl p-6 space-y-4">
-        <div>
-          <label className="text-white/60 text-sm font-semibold block mb-1.5">Categoria</label>
-          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full bg-[#0a0a0a] border border-white/10 text-white px-4 py-3 rounded-xl focus:outline-none focus:border-primary">
-            {CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
-          </select>
-        </div>
-        <div>
-          <label className="text-white/60 text-sm font-semibold block mb-1.5">Título</label>
-          <input type="text" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Título" className="w-full bg-[#0a0a0a] border border-white/10 text-white px-4 py-3 rounded-xl focus:outline-none focus:border-primary" />
-        </div>
-
-        <div>
-          <label className="text-white/60 text-sm font-semibold block mb-1.5 flex items-center gap-2"><Palette size={16} /> Cor do Texto</label>
-          <div className="flex flex-wrap gap-2">
-            {textColorOptions.map((opt) => (
-              <button key={opt.class} onClick={() => applyColor(opt.class)} className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 hover:text-white/80 transition-colors">
-                <span className={opt.class}>{opt.name}</span>
-              </button>
-            ))}
+        {/* HEADER PADRONIZADO */}
+        <div className="flex items-center gap-2">
+          <Link
+            href="/game/feed"
+            className="text-white/50 hover:text-white bg-[#101A2E] hover:bg-white/10 border border-[#1B2A44] p-1.5 rounded-sm transition-colors"
+            aria-label="Voltar"
+          >
+            <ArrowLeft size={16} />
+          </Link>
+          <div className="flex items-center gap-1.5">
+            <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+            <h1 className="text-[11px] font-bold text-white uppercase tracking-widest">Novo Artigo</h1>
           </div>
         </div>
 
-        <div>
-          <label className="text-white/60 text-sm font-semibold block mb-1.5">Conteúdo (Insira mídias onde quiser)</label>
-          
-          <div className="flex flex-wrap gap-1 mb-2 bg-[#0a0a0a] border border-white/10 rounded-xl p-2 relative">
-            <button onMouseDown={(e) => e.preventDefault()} onClick={insertBold} className="p-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white" title="Negrito"><Bold size={18} /></button>
-            <button onMouseDown={(e) => e.preventDefault()} onClick={insertItalic} className="p-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white" title="Itálico"><Italic size={18} /></button>
-            <button onMouseDown={(e) => e.preventDefault()} onClick={insertUnderline} className="p-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white" title="Sublinhado"><Underline size={18} /></button>
-            <div className="w-px bg-white/10 mx-1" />
-            <button onMouseDown={(e) => e.preventDefault()} onClick={insertHeading} className="p-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white text-xs font-bold" title="Título">H</button>
-            <button onMouseDown={(e) => e.preventDefault()} onClick={insertQuote} className="p-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white" title="Citação"><FileText size={18} /></button>
-            <div className="w-px bg-white/10 mx-1" />
-            <button onMouseDown={(e) => e.preventDefault()} onClick={insertList} className="p-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white" title="Lista"><List size={18} /></button>
-            <button onMouseDown={(e) => e.preventDefault()} onClick={insertNumberedList} className="p-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white" title="Lista Numerada"><ListOrdered size={18} /></button>
-            <div className="w-px bg-white/10 mx-1" />
-            
-            <div className="relative">
-              <button onMouseDown={(e) => e.preventDefault()} onClick={() => setShowClipsMenu(!showClipsMenu)} className="p-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white" title="Inserir Mídia no Texto">
-                <Paperclip size={18} />
+        {/* FORM CARD */}
+        <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-2.5 md:p-3 shadow-lg flex flex-col gap-3">
+
+          {/* CATEGORIA */}
+          <div>
+            <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block mb-1">
+              Categoria
+            </label>
+            <select
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className="w-full bg-[#101A2E] border border-[#1B2A44] text-white text-xs px-2.5 py-2 rounded-sm focus:outline-none focus:border-primary transition-colors"
+            >
+              {CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* TÍTULO */}
+          <div>
+            <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block mb-1">
+              Título
+            </label>
+            <input
+              type="text"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="Título"
+              className="w-full bg-[#101A2E] border border-[#1B2A44] text-white text-xs px-2.5 py-2 rounded-sm focus:outline-none focus:border-primary transition-colors placeholder:text-white/30"
+            />
+          </div>
+
+          {/* COR DO TEXTO */}
+          <div>
+            <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 mb-1 flex items-center gap-1.5">
+              <Palette size={12} className="text-primary" /> Cor do Texto
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {textColorOptions.map((opt) => (
+                <button
+                  key={opt.class}
+                  type="button"
+                  onClick={() => applyColor(opt.class)}
+                  className="px-2 py-1 rounded-sm bg-[#101A2E] border border-[#1B2A44] hover:border-primary/40 hover:bg-white/5 text-[10px] font-bold uppercase tracking-wider transition-colors"
+                >
+                  <span className={opt.class}>{opt.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* CONTEÚDO */}
+          <div>
+            <label className="text-[10px] font-mono uppercase tracking-widest text-white/50 block mb-1">
+              Conteúdo (insira mídias onde quiser)
+            </label>
+
+            {/* TOOLBAR */}
+            <div className="flex flex-wrap items-center gap-1 mb-1.5 bg-[#101A2E] border border-[#1B2A44] rounded-sm p-1.5 relative">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={insertBold}
+                className="p-1.5 rounded-sm hover:bg-white/10 text-white/60 hover:text-primary transition-colors"
+                title="Negrito"
+              >
+                <Bold size={15} />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={insertItalic}
+                className="p-1.5 rounded-sm hover:bg-white/10 text-white/60 hover:text-primary transition-colors"
+                title="Itálico"
+              >
+                <Italic size={15} />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={insertUnderline}
+                className="p-1.5 rounded-sm hover:bg-white/10 text-white/60 hover:text-primary transition-colors"
+                title="Sublinhado"
+              >
+                <Underline size={15} />
               </button>
 
-              {showClipsMenu && (
-                <div className="absolute top-full left-0 mt-2 bg-[#1a1a1a] border border-white/10 rounded-xl p-1 shadow-2xl z-50 w-48">
-                  <button onClick={() => openFileSelector('image/*', 'image')} className="flex items-center gap-2 w-full px-3 py-2 text-xs font-mono text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors uppercase tracking-widest"><Image size={16} /> Imagem</button>
-                  <button onClick={() => openFileSelector('video/*', 'video')} className="flex items-center gap-2 w-full px-3 py-2 text-xs font-mono text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors uppercase tracking-widest"><Video size={16} /> Vídeo</button>
-                  <button onClick={() => openFileSelector('audio/*', 'audio')} className="flex items-center gap-2 w-full px-3 py-2 text-xs font-mono text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors uppercase tracking-widest"><Music size={16} /> Áudio</button>
-                  <button onClick={() => openFileSelector('*/*', 'file')} className="flex items-center gap-2 w-full px-3 py-2 text-xs font-mono text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors uppercase tracking-widest"><FileText size={16} /> Arquivo</button>
-                </div>
-              )}
+              <div className="w-px h-4 bg-[#1B2A44] mx-1" />
+
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={insertHeading}
+                className="p-1.5 rounded-sm hover:bg-white/10 text-white/60 hover:text-primary transition-colors text-[11px] font-black"
+                title="Título"
+              >
+                H
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={insertQuote}
+                className="p-1.5 rounded-sm hover:bg-white/10 text-white/60 hover:text-primary transition-colors"
+                title="Citação"
+              >
+                <FileText size={15} />
+              </button>
+
+              <div className="w-px h-4 bg-[#1B2A44] mx-1" />
+
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={insertList}
+                className="p-1.5 rounded-sm hover:bg-white/10 text-white/60 hover:text-primary transition-colors"
+                title="Lista"
+              >
+                <List size={15} />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={insertNumberedList}
+                className="p-1.5 rounded-sm hover:bg-white/10 text-white/60 hover:text-primary transition-colors"
+                title="Lista Numerada"
+              >
+                <ListOrdered size={15} />
+              </button>
+
+              <div className="w-px h-4 bg-[#1B2A44] mx-1" />
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setShowClipsMenu(!showClipsMenu)}
+                  className="p-1.5 rounded-sm hover:bg-white/10 text-white/60 hover:text-primary transition-colors"
+                  title="Inserir Mídia no Texto"
+                >
+                  <Paperclip size={15} />
+                </button>
+
+                {showClipsMenu && (
+                  <div className="absolute top-full left-0 mt-1.5 bg-[#0B1220] border border-[#1B2A44] rounded-sm p-1 shadow-2xl z-50 w-44">
+                    <button
+                      type="button"
+                      onClick={() => openFileSelector('image/*', 'image')}
+                      className="flex items-center gap-2 w-full px-2 py-1.5 text-[10px] font-mono text-white/70 hover:text-primary hover:bg-white/5 rounded-sm transition-colors uppercase tracking-wider"
+                    >
+                      <ImageIcon size={13} /> Imagem
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openFileSelector('video/*', 'video')}
+                      className="flex items-center gap-2 w-full px-2 py-1.5 text-[10px] font-mono text-white/70 hover:text-primary hover:bg-white/5 rounded-sm transition-colors uppercase tracking-wider"
+                    >
+                      <Video size={13} /> Vídeo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openFileSelector('audio/*', 'audio')}
+                      className="flex items-center gap-2 w-full px-2 py-1.5 text-[10px] font-mono text-white/70 hover:text-primary hover:bg-white/5 rounded-sm transition-colors uppercase tracking-wider"
+                    >
+                      <Music size={13} /> Áudio
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openFileSelector('*/*', 'file')}
+                      className="flex items-center gap-2 w-full px-2 py-1.5 text-[10px] font-mono text-white/70 hover:text-primary hover:bg-white/5 rounded-sm transition-colors uppercase tracking-wider"
+                    >
+                      <FileText size={13} /> Arquivo
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={insertLink}
+                className="p-1.5 rounded-sm hover:bg-white/10 text-white/60 hover:text-primary transition-colors"
+                title="Inserir link"
+              >
+                <LinkIcon size={15} />
+              </button>
             </div>
 
-            <button onMouseDown={(e) => e.preventDefault()} onClick={insertLink} className="p-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white" title="Inserir link"><LinkIcon size={18} /></button>
+            <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelect} />
+
+            {uploadingMedia && (
+              <div className="mb-1.5 flex items-center gap-1.5 text-primary text-[10px] font-mono uppercase tracking-wider">
+                <Loader2 className="animate-spin" size={12} /> Fazendo upload da mídia...
+              </div>
+            )}
+
+            <textarea
+              ref={textareaRef}
+              value={form.content}
+              onChange={(e) => setForm({ ...form, content: e.target.value })}
+              placeholder="Escreva aqui... Use o clipe para inserir mídia no cursor."
+              className="w-full bg-[#101A2E] border border-[#1B2A44] text-white px-2.5 py-2 rounded-sm focus:outline-none focus:border-primary transition-colors resize-y min-h-[260px] font-mono text-xs leading-relaxed whitespace-pre-wrap placeholder:text-white/30"
+            />
           </div>
 
-          <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelect} />
-
-          {uploadingMedia && (
-            <div className="mb-2 flex items-center gap-2 text-primary text-xs font-mono animate-pulse">
-              <Loader2 className="animate-spin" size={14} /> Fazendo upload da mídia...
+          {error && (
+            <div className="flex items-start gap-2 rounded-sm border border-red-500/20 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-400">
+              <AlertCircle size={14} className="shrink-0 mt-0.5" />
+              <span>{error}</span>
             </div>
           )}
 
-          <textarea 
-            ref={textareaRef} 
-            value={form.content} 
-            onChange={(e) => setForm({ ...form, content: e.target.value })} 
-            placeholder="Escreva aqui... Quando quiser, clique no clipe para colocar uma foto, vídeo ou música exatamente onde está o cursor." 
-            className="w-full bg-[#0a0a0a] border border-white/10 text-white px-4 py-3 rounded-xl focus:outline-none focus:border-primary resize-y min-h-[300px] font-mono text-sm whitespace-pre-wrap" 
-          />
-        </div>
-
-        {error && <p className="text-red-400 text-sm text-center bg-red-500/10 p-3 rounded-xl border border-red-500/20">{error}</p>}
-        {success && <p className="text-green-400 text-sm text-center bg-green-500/10 p-3 rounded-xl border border-green-500/20">{success}</p>}
-
-        <div className="flex flex-wrap gap-3 pt-2">
-          <button onClick={() => setPreview(!preview)} className="flex-1 min-w-[120px] bg-white/5 hover:bg-white/10 text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2"><Eye size={18} /> {preview ? 'Ocultar' : 'Prévia'}</button>
-          <button onClick={handlePublish} disabled={loading || uploadingMedia} className="flex-1 min-w-[120px] bg-primary hover:bg-primary-dark text-white font-semibold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50">
-            {loading ? 'Publicando...' : <><Send size={18} /> Publicar</>}
-          </button>
-        </div>
-      </div>
-
-      {/* ✅ PRÉVIA DO ARTIGO */}
-      {preview && (
-        <div className="mt-8 bg-white/5 rounded-xl p-4 border border-white/10">
-          <h3 className="text-sm font-semibold text-white/60 mb-2">📄 Pré-visualização</h3>
-          <div className="bg-black/30 rounded-lg p-4 max-h-96 overflow-y-auto">
-            <h2 className="text-xl font-bold text-white mb-2">{form.title || 'Título'}</h2>
-            
-            <div className="text-slate-200 text-sm max-w-none prose prose-invert whitespace-pre-wrap">
-              <ReactMarkdown 
-                remarkPlugins={[remarkGfm, remarkBreaks]}
-                rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema]]}
-                components={{
-                  a: ({node, href, children, ...props}) => {
-                    if (!href) return <span {...props}>{children}</span>
-                    return <LinkPreview url={href}>{children}</LinkPreview>
-                  }
-                }}
-              >
-                {form.content || 'O conteúdo do artigo aparecerá aqui...'}
-              </ReactMarkdown>
+          {success && (
+            <div className="flex items-start gap-2 rounded-sm border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-400">
+              <CheckCircle size={14} className="shrink-0 mt-0.5" />
+              <span>{success}</span>
             </div>
+          )}
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setPreview(!preview)}
+              className="flex-1 min-w-[120px] bg-[#101A2E] border border-[#1B2A44] hover:border-primary/40 hover:bg-white/5 text-white text-[11px] font-bold uppercase tracking-wider py-2.5 rounded-sm transition-colors flex items-center justify-center gap-1.5"
+            >
+              <Eye size={14} className="text-primary" />
+              {preview ? 'Ocultar Prévia' : 'Prévia'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handlePublish()}
+              disabled={loading || uploadingMedia}
+              className="flex-1 min-w-[120px] bg-primary hover:bg-primary-dark text-[#05202E] text-[11px] font-black uppercase tracking-wider py-2.5 rounded-sm transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_12px_rgba(56,189,248,0.25)]"
+            >
+              {loading ? (
+                <><Loader2 size={14} className="animate-spin" /> Publicando...</>
+              ) : (
+                <><Send size={14} /> Publicar</>
+              )}
+            </button>
           </div>
         </div>
-      )}
+
+        {/* PRÉVIA */}
+        {preview && (
+          <div className="flex flex-col">
+            <div className="flex items-center gap-1.5 mb-1 pl-0.5 w-full mt-0.5">
+              <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+              <div className="text-[11px] font-bold text-white uppercase tracking-widest flex-1 flex items-center gap-1.5">
+                <Eye size={13} className="text-primary" /> PRÉ-VISUALIZAÇÃO
+              </div>
+            </div>
+
+            <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-2.5 md:p-3 shadow-lg">
+              <h2 className="text-white font-black text-lg sm:text-xl leading-snug mb-2">
+                {form.title || 'Título'}
+              </h2>
+
+              <div className="text-white/70 text-[13px] sm:text-sm leading-relaxed max-w-none whitespace-pre-wrap">
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm, remarkBreaks]}
+                  rehypePlugins={[rehypeRaw, [rehypeSanitize, sanitizeSchema]]}
+                  components={{
+                    a: ({ node: _node, href, children, ...props }) => {
+                      if (!href) return <span {...props}>{children}</span>
+                      return <LinkPreview url={href}>{children}</LinkPreview>
+                    },
+                  }}
+                >
+                  {form.content || 'O conteúdo do artigo aparecerá aqui...'}
+                </ReactMarkdown>
+              </div>
+            </div>
+          </div>
+        )}
+
+      </div>
     </div>
   )
 }

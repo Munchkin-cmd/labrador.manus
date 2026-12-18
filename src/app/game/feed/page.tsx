@@ -3,180 +3,226 @@
 import Link from 'next/link'
 import { useFeed, CATEGORIES, Article } from '@/hooks/useFeed'
 import { formatTime } from '@/utils/format'
-import { Plus } from 'lucide-react' // ✅ Ícone para o novo botão
+import {
+  Plus, ThumbsUp, ThumbsDown, ArrowRight, Newspaper,
+  Flag, Loader2
+} from 'lucide-react'
 
-// ✅ Função mágica que limpa HTML e símbolos do Markdown
+// Limpa HTML e símbolos do Markdown para a prévia
 function createCleanPreview(content: string) {
   if (!content) return ''
   return content
-    .replace(/<[^>]*>?/gm, '') // Remove HTML
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // Transforma [Texto](link) em apenas Texto
-    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '') // Remove imagens do markdown
-    .replace(/[*_~#`>]/g, '') // Remove asteriscos, underlines, cerquilhas, etc
-    .replace(/https?:\/\/\S+/g, '') // Remove links soltos
-    .replace(/\s+/g, ' ') // Junta espaços em branco
+    .replace(/<[^>]*>?/gm, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '')
+    .replace(/[*_~#`>]/g, '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\s+/g, ' ')
     .trim()
+}
+
+function isValidEmoji(value?: string | null): boolean {
+  if (!value) return false
+  return /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(value)
+}
+
+function extractFlagUrl(users: unknown): string | null {
+  if (!users) return null
+  const target = Array.isArray(users) ? users[0] : users
+  if (target && typeof target === 'object' && 'flag_url' in target) {
+    const flag = (target as { flag_url?: unknown }).flag_url
+    return typeof flag === 'string' ? flag : null
+  }
+  return null
 }
 
 export default function FeedPage() {
   const { articles, loading, hasMore, loadMore, voteArticle } = useFeed()
 
   return (
-    <div className="flex flex-col pb-10 min-h-screen w-full max-w-4xl mx-auto px-4 sm:px-6 pt-68">
-      
-      {/* HEADER DO FEED */}
-      <div className="flex items-center gap-2 mb-6 pl-1">
-        <div className="w-1 h-4 bg-primary rounded-full shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
-        <p className="text-xs font-bold tracking-widest text-white uppercase">Feed Global</p>
-      </div>
+    <div className="flex flex-col w-full pb-12 pt-68">
+      <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
 
-      {/* ✅ NOVO BOTÃO NEW FEED NO TOPO */}
-      <Link
-        href="/game/feed/novo-artigo"
-        className="flex items-center justify-center gap-2 w-full py-3.5 mb-6 bg-primary text-white font-bold uppercase tracking-widest text-sm rounded-xl shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:bg-primary-dark transition-all active:scale-[0.98] border border-primary/50"
-      >
-        <Plus size={18} />
-        New Feed
-      </Link>
-
-      <div className="flex flex-col gap-4">
-        {loading && articles.length === 0 && (
-          <div className="flex flex-col gap-4">
-            {[1,2,3].map(i => <ArticleSkeleton key={i} />)}
+        {/* HEADER PADRONIZADO */}
+        <div className="flex items-center gap-1.5 mb-1 pl-0.5 w-full mt-0.5">
+          <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+          <div className="text-[11px] font-bold text-white uppercase tracking-widest flex-1">
+            FEED GLOBAL
           </div>
-        )}
+        </div>
 
-        {articles.map(article => (
-          <ArticleCard key={article.id} article={article} onVote={voteArticle} />
-        ))}
+        {/* BOTÃO NOVO ARTIGO */}
+        <Link
+          href="/game/feed/novo-artigo"
+          className="flex items-center justify-center gap-2 w-full py-2.5 bg-primary hover:bg-primary-dark text-[#05202E] font-black uppercase tracking-widest text-[11px] rounded-sm shadow-[0_0_12px_rgba(56,189,248,0.25)] transition-all active:scale-[0.99] border border-primary/50"
+        >
+          <Plus size={15} />
+          Novo Artigo
+        </Link>
 
-        {hasMore && (
-          <button onClick={loadMore} disabled={loading}
-            className="text-white/50 text-xs font-mono uppercase tracking-widest text-center py-4 hover:text-primary transition-colors bg-surface-card border border-surface-border rounded-lg mt-2">
-            {loading ? 'Carregando...' : 'Carregar mais...'}
-          </button>
-        )}
+        {/* LISTA DE ARTIGOS */}
+        <div className="flex flex-col gap-2">
+          {loading && articles.length === 0 && (
+            <div className="flex flex-col gap-2">
+              {[1, 2, 3].map((i) => <ArticleSkeleton key={i} />)}
+            </div>
+          )}
 
-        {!loading && articles.length === 0 && (
-          <div className="text-center py-16 text-white/30 bg-surface-card border border-surface-border rounded-xl">
-            <p className="text-4xl mb-3">📰</p>
-            <p className="text-sm font-mono uppercase tracking-widest">Nenhum artigo publicado ainda.</p>
-            <p className="text-[10px] mt-2 font-mono opacity-60">Seja o primeiro a publicar!</p>
-          </div>
-        )}
+          {articles.map((article) => (
+            <ArticleCard key={article.id} article={article} onVote={voteArticle} />
+          ))}
+
+          {hasMore && (
+            <button
+              onClick={loadMore}
+              disabled={loading}
+              className="mt-1 flex w-full items-center justify-center gap-2 rounded-sm border border-[#1B2A44] bg-[#0B1220] py-2.5 text-[11px] font-bold uppercase tracking-widest text-white/70 transition-colors hover:border-primary/50 hover:text-primary disabled:opacity-50 shadow-lg"
+            >
+              {loading ? (
+                <><Loader2 size={13} className="animate-spin" /> Carregando...</>
+              ) : (
+                'Carregar mais...'
+              )}
+            </button>
+          )}
+
+          {!loading && articles.length === 0 && (
+            <div className="rounded-sm border border-[#1B2A44] bg-[#0B1220] p-6 text-center shadow-lg">
+              <Newspaper size={40} className="mx-auto mb-2 text-white/20" />
+              <p className="text-[11px] font-mono uppercase tracking-widest text-white/40">
+                Nenhum artigo publicado ainda.
+              </p>
+              <p className="text-[10px] mt-1 font-mono text-white/25">
+                Seja o primeiro a publicar.
+              </p>
+            </div>
+          )}
+        </div>
+
       </div>
-
-      {/* ❌ O botão flutuante (FAB) antigo foi removido daqui */}
-
     </div>
   )
 }
 
-function ArticleCard({ article, onVote }: {
+function ArticleCard({
+  article,
+  onVote,
+}: {
   article: Article
   onVote: (id: string, v: 1 | -1) => void
 }) {
   const cleanPreview = createCleanPreview(article.content || '')
+  const flagUrl = extractFlagUrl(article.countries?.users)
 
-  // ✅ Pegando a flag_url da tabela users
-  const userData = article.countries?.users;
-  const flagUrl = Array.isArray(userData) ? userData[0]?.flag_url : userData?.flag_url;
-
-  // ✅ Criando o link para a página do país
-  const countryData = article.countries as any;
-  const countryLink = `/game/pais/${countryData?.slug || countryData?.id}`;
+  const countryData = article.countries as unknown as
+    | { id?: number; slug?: string | null }
+    | null
+    | undefined
+  const countryLink = countryData
+    ? `/game/pais/${countryData.slug || countryData.id}`
+    : '#'
 
   return (
-    // ✅ Card Sólido com borda fina (Dark Tech)
-    <div className="bg-surface-card rounded-xl p-4 flex flex-col gap-3 border border-surface-border hover:border-primary/40 transition-colors shadow-lg group">
-      
+    <article className="group bg-[#0B1220] border border-[#1B2A44] rounded-sm p-2.5 md:p-3 flex flex-col gap-2 hover:border-primary/50 transition-colors shadow-lg">
+
       {/* CABEÇALHO DO CARD */}
-      <div className="flex items-center gap-3">
-        
-        {/* ✅ Avatar da Bandeira com Link */}
-        <Link 
+      <div className="flex items-center gap-2.5">
+
+        <Link
           href={countryLink}
-          className="w-9 h-9 rounded-full overflow-hidden border border-surface-border shrink-0 flex items-center justify-center bg-surface-input hover:border-primary transition-colors"
+          className="w-8 h-8 rounded-full overflow-hidden border border-[#1B2A44] shrink-0 flex items-center justify-center bg-black/50 hover:border-primary transition-colors"
         >
           {flagUrl ? (
-            <img 
-              src={flagUrl} 
-              alt={article.countries?.name || 'Bandeira'} 
-              className="w-full h-full object-cover" 
+            <img
+              src={flagUrl}
+              alt={article.countries?.name || 'Bandeira'}
+              className="w-full h-full object-cover"
             />
+          ) : isValidEmoji(article.countries?.flag_emoji) ? (
+            <span className="text-base leading-none">{article.countries?.flag_emoji}</span>
           ) : (
-            <span className="text-lg leading-none">{article.countries?.flag_emoji ?? '🌐'}</span>
+            <Flag size={13} className="text-white/40" />
           )}
         </Link>
 
         <div className="flex-1 min-w-0">
-          {/* ✅ Nome do País com Link */}
-          <Link 
+          <Link
             href={countryLink}
-            className="text-white text-xs font-bold uppercase tracking-wider truncate hover:text-primary hover:underline transition-colors block"
+            className="text-white text-[11px] font-bold uppercase tracking-wider truncate hover:text-primary transition-colors block"
           >
-            {article.countries?.name}
+            {article.countries?.name ?? 'País'}
           </Link>
-          <p className="text-white/40 text-[10px] font-mono mt-0.5">{formatTime(article.created_at)}</p>
+          <p className="text-white/40 text-[10px] font-mono mt-0.5">
+            {formatTime(article.created_at)}
+          </p>
         </div>
-        
-        {/* TAG DA CATEGORIA */}
-        <span className="text-[10px] font-bold font-mono tracking-widest uppercase bg-surface-input border border-surface-border text-primary rounded px-2 py-1">
+
+        <span className="text-[9px] font-bold font-mono tracking-widest uppercase bg-primary/10 border border-primary/30 text-primary rounded-sm px-2 py-0.5 shrink-0">
           {article.category}
         </span>
       </div>
 
       {/* CONTEÚDO */}
       <Link href={`/game/feed/${article.id}`} className="block text-left">
-        <h3 className="text-white font-bold text-base leading-snug line-clamp-2 group-hover:text-primary transition-colors">
+        <h3 className="text-white font-bold text-sm leading-snug line-clamp-2 group-hover:text-primary transition-colors">
           {article.title}
         </h3>
-        <p className="text-white/60 text-sm mt-2 line-clamp-2">
+        <p className="text-white/60 text-[11px] leading-snug mt-1 line-clamp-2">
           {cleanPreview}
         </p>
       </Link>
 
-      {/* RODAPÉ DE AÇÕES */}
-      <div className="flex items-center gap-4 pt-3 border-t border-surface-border mt-1">
+      {/* RODAPÉ */}
+      <div className="flex items-center gap-2 pt-2 border-t border-[#1B2A44] mt-1">
         <button
           onClick={() => onVote(article.id, 1)}
-          className={`flex items-center gap-1.5 text-xs font-bold font-mono transition-colors
-            ${article.user_vote === 1 ? 'text-green-400' : 'text-white/40 hover:text-green-400'}`}
+          className={`flex items-center gap-1.5 text-[11px] font-bold font-mono transition-colors rounded-sm border px-1.5 py-1 ${
+            article.user_vote === 1
+              ? 'text-primary border-primary/40 bg-primary/10'
+              : 'text-white/50 border-[#1B2A44] bg-[#101A2E] hover:text-primary hover:border-primary/40'
+          }`}
         >
-          👍 <span>{article.likes}</span>
+          <ThumbsUp size={12} />
+          <span>{article.likes}</span>
         </button>
+
         <button
           onClick={() => onVote(article.id, -1)}
-          className={`flex items-center gap-1.5 text-xs font-bold font-mono transition-colors
-            ${article.user_vote === -1 ? 'text-red-400' : 'text-white/40 hover:text-red-400'}`}
+          className={`flex items-center gap-1.5 text-[11px] font-bold font-mono transition-colors rounded-sm border px-1.5 py-1 ${
+            article.user_vote === -1
+              ? 'text-red-400 border-red-500/40 bg-red-500/10'
+              : 'text-white/50 border-[#1B2A44] bg-[#101A2E] hover:text-red-400 hover:border-red-500/40'
+          }`}
         >
-          👎 <span>{article.dislikes}</span>
+          <ThumbsDown size={12} />
+          <span>{article.dislikes}</span>
         </button>
+
         <Link
           href={`/game/feed/${article.id}`}
-          className="text-primary/70 text-[10px] font-bold font-mono uppercase tracking-widest ml-auto hover:text-primary transition-colors flex items-center gap-1"
+          className="text-primary text-[10px] font-bold font-mono uppercase tracking-widest ml-auto hover:text-primary-light transition-colors flex items-center gap-1"
         >
-          Ver Artigo <span>→</span>
+          Ver Artigo <ArrowRight size={11} />
         </Link>
       </div>
-    </div>
+    </article>
   )
 }
 
 function ArticleSkeleton() {
   return (
-    <div className="bg-surface-card rounded-xl p-4 flex flex-col gap-3 animate-pulse border border-surface-border">
-      <div className="flex gap-3 items-center">
-        <div className="w-9 h-9 rounded-full bg-surface-input" />
-        <div className="flex-1 space-y-2">
-          <div className="h-3 w-24 bg-surface-input rounded" />
-          <div className="h-2 w-16 bg-surface-input rounded" />
+    <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-2.5 md:p-3 animate-pulse flex flex-col gap-2">
+      <div className="flex gap-2.5 items-center">
+        <div className="w-8 h-8 rounded-full bg-[#101A2E]" />
+        <div className="flex-1 space-y-1.5">
+          <div className="h-2.5 w-24 bg-[#101A2E] rounded-sm" />
+          <div className="h-2 w-16 bg-[#101A2E] rounded-sm" />
         </div>
       </div>
-      <div className="h-5 w-3/4 bg-surface-input rounded mt-2" />
-      <div className="h-3 w-full bg-surface-input rounded" />
-      <div className="h-3 w-2/3 bg-surface-input rounded" />
-      <div className="h-px bg-surface-border mt-2" />
+      <div className="h-4 w-3/4 bg-[#101A2E] rounded-sm mt-1" />
+      <div className="h-2.5 w-full bg-[#101A2E] rounded-sm" />
+      <div className="h-2.5 w-2/3 bg-[#101A2E] rounded-sm" />
+      <div className="h-px bg-[#1B2A44] mt-1" />
     </div>
   )
 }

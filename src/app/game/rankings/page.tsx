@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, Activity, Building2, RefreshCw, Trophy } from 'lucide-react'
+import {
+  ArrowLeft, Activity, Building2, RefreshCw, Trophy, Flag, MapPin
+} from 'lucide-react'
 
 type Scope = 'country' | 'region'
 
@@ -43,14 +45,14 @@ type DataState = {
 }
 
 const GROUP_COLORS: Record<string, string> = {
-  Economia: 'border-green-500/30 bg-green-500/10 text-green-400 hover:bg-green-500/20',
-  'Edifícios e Regiões': 'border-orange-500/30 bg-orange-500/10 text-orange-400 hover:bg-orange-500/20',
-  Taxas: 'border-purple-500/30 bg-purple-500/10 text-purple-400 hover:bg-purple-500/20',
-  Militar: 'border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20',
-  Artigos: 'border-yellow-500/30 bg-yellow-500/10 text-yellow-400 hover:bg-yellow-500/20',
-  'Estoque de Recursos': 'border-cyan-500/30 bg-cyan-500/10 text-cyan-400 hover:bg-cyan-500/20',
-  'Produção de Recursos': 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20',
-  'Consumo de Recursos': 'border-pink-500/30 bg-pink-500/10 text-pink-400 hover:bg-pink-500/20',
+  Economia: 'border-green-500/30 bg-green-500/10 text-green-400',
+  'Edifícios e Regiões': 'border-orange-500/30 bg-orange-500/10 text-orange-400',
+  Taxas: 'border-purple-500/30 bg-purple-500/10 text-purple-400',
+  Militar: 'border-red-500/30 bg-red-500/10 text-red-400',
+  Artigos: 'border-yellow-500/30 bg-yellow-500/10 text-yellow-400',
+  'Estoque de Recursos': 'border-cyan-500/30 bg-cyan-500/10 text-cyan-400',
+  'Produção de Recursos': 'border-green-500/30 bg-green-500/10 text-green-400',
+  'Consumo de Recursos': 'border-pink-500/30 bg-pink-500/10 text-pink-400',
 }
 
 const metrics: Metric[] = [
@@ -140,6 +142,11 @@ function aggregateBuildings(buildings: Row[], regionId: string): number {
     .reduce((total, building) => total + numberValue(building, 'quantity'), 0)
 }
 
+function isValidEmoji(value?: string | null): boolean {
+  if (!value) return false
+  return /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(value)
+}
+
 export default function RankingsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -151,7 +158,6 @@ export default function RankingsPage() {
     setLoading(true)
     setError(null)
 
-    // ✅ Removido flag_emoji de regions (não existe no schema)
     const [countriesResponse, economiesResponse, militaryResponse, regionsResponse, buildingsResponse, catalogResponse, articlesResponse, taxesResponse] = await Promise.all([
       supabase.from('countries').select('id, name, flag_emoji, flag_url, slug, total_regions'),
       supabase.from('economy').select('country_id, inflation, money, expenses, exports, imports'),
@@ -338,79 +344,183 @@ export default function RankingsPage() {
   }, [data, selected])
 
   if (loading) {
-    return <div className="flex min-h-[60vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      </div>
+    )
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-24 pt-68 sm:px-6">
-      <div className="mb-6 flex items-center justify-between gap-2">
-        <h1 className="flex items-center gap-2 text-xl font-bold uppercase tracking-widest text-white">
-          <Trophy className="text-yellow-400" size={20} /> Rankings
-        </h1>
-        <button type="button" onClick={() => void fetchAllData()} className="flex items-center gap-2 rounded-lg border border-surface-border bg-surface-card px-4 py-2 text-xs font-bold text-white/70 hover:text-white">
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Atualizar
-        </button>
-      </div>
+    <div className="flex flex-col w-full pb-12 pt-68">
+      <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
 
-      <Link href="/game/home" className="mb-6 inline-flex items-center gap-2 rounded-lg bg-white/5 px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-white/50 hover:text-white">
-        <ArrowLeft size={14} /> Voltar
-      </Link>
-
-      {error && <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">{error}</div>}
-
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {Array.from(new Set(metrics.map((metric) => metric.group))).map((group) => {
-          const isActive = activeGroup === group
-          return (
-            <button key={group} type="button" onClick={() => { setActiveGroup(group); setSelectedMetric(metrics.find((metric) => metric.group === group)?.value ?? selectedMetric) }} className={`rounded-xl border p-3 text-[10px] font-bold uppercase tracking-widest transition-all ${isActive ? 'ring-2 ring-primary' : 'opacity-60 hover:opacity-100'} ${GROUP_COLORS[group] ?? 'border-surface-border bg-surface-card text-white'}`}>
-              {group === 'Economia' ? <Activity size={14} className="mr-2 inline" /> : <Building2 size={14} className="mr-2 inline" />}
-              {group}
-            </button>
-          )
-        })}
-      </div>
-
-      <div className="mb-6 rounded-xl border border-surface-border bg-surface-card p-4">
-        <p className="mb-3 text-[10px] uppercase tracking-widest text-white/40">Selecione a métrica</p>
-        <div className="flex flex-wrap gap-2">
-          {activeMetrics.map((metric) => (
-            <button key={metric.value} type="button" onClick={() => setSelectedMetric(metric.value)} className={`rounded-lg border px-4 py-2 text-xs font-bold ${selectedMetric === metric.value ? 'border-primary bg-primary text-white' : 'border-white/10 bg-black/30 text-white/60 hover:text-white'}`}>
-              {metric.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-card shadow-2xl">
-        <div className="grid grid-cols-[50px_1fr_120px] gap-2 border-b border-surface-border bg-surface-input px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-white/50 sm:grid-cols-[60px_1fr_160px]">
-          <div className="text-center">Pos</div>
-          <div>{selected.scope === 'region' ? 'Região' : 'País'}</div>
-          <div className="text-right">Valor</div>
+        {/* HEADER */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+            <h1 className="text-[11px] font-bold text-white uppercase tracking-widest flex items-center gap-1.5">
+              <Trophy size={13} className="text-yellow-400" /> RANKINGS
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => void fetchAllData()}
+            className="flex items-center gap-1.5 bg-[#0B1220] border border-[#1B2A44] hover:border-primary/50 hover:text-white px-2.5 py-1.5 rounded-sm text-[10px] font-bold text-white/70 transition-colors uppercase tracking-wider"
+          >
+            <RefreshCw size={12} className={`text-primary ${loading ? 'animate-spin' : ''}`} /> Atualizar
+          </button>
         </div>
 
-        <div className="max-h-[600px] overflow-y-auto">
-          {rankings.map((ranking, index) => (
-            <div key={`${ranking.scope}-${ranking.id}`} className="grid grid-cols-[50px_1fr_120px] items-center gap-2 border-b border-surface-border px-4 py-3 last:border-0 hover:bg-white/5 sm:grid-cols-[60px_1fr_160px]">
-              <div className="text-center text-sm text-white/50">{index < 3 ? ['🥇', '🥈', '🥉'][index] : `${index + 1}º`}</div>
-              <div className="flex min-w-0 items-center gap-3">
-                {ranking.scope === 'region' ? (
-                  ranking.coatUrl ? <img src={ranking.coatUrl} alt={`Brasão de ${ranking.name}`} className="h-9 w-9 shrink-0 rounded-full border border-white/10 object-cover" /> : <span className="text-2xl">{ranking.flagEmoji ?? '🏳️'}</span>
-                ) : (
-                  ranking.flagUrl ? <img src={ranking.flagUrl} alt={`Bandeira de ${ranking.name}`} className="h-4 w-7 shrink-0 rounded border border-white/10 object-cover" /> : <span className="shrink-0 text-xl">{ranking.flagEmoji ?? '🏳️'}</span>
-                )}
-                <div className="min-w-0">
-                  {ranking.scope === 'region' ? (
-                    <Link href={`/game/regiao/${ranking.id}`} className="block truncate text-sm font-semibold text-white hover:text-primary">{ranking.name}</Link>
-                  ) : (
-                    <Link href={`/game/pais/${ranking.countrySlug ?? ranking.countryId ?? ranking.id}`} className="block truncate text-sm font-semibold text-white hover:text-primary">{ranking.name}</Link>
-                  )}
-                  {ranking.scope === 'region' && ranking.countryName && <p className="truncate text-[10px] text-white/40">{ranking.countryName}</p>}
+        <Link
+          href="/game/home"
+          className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-[#1B2A44] bg-[#0B1220] px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/60 hover:text-white hover:border-primary/50 transition-colors"
+        >
+          <ArrowLeft size={12} className="text-primary" /> Voltar
+        </Link>
+
+        {error && (
+          <div className="rounded-sm border border-red-500/30 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-400">
+            {error}
+          </div>
+        )}
+
+        {/* GRUPOS */}
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          {Array.from(new Set(metrics.map((metric) => metric.group))).map((group) => {
+            const isActive = activeGroup === group
+            const colorClass = GROUP_COLORS[group] ?? 'border-[#1B2A44] bg-[#0B1220] text-white'
+            return (
+              <button
+                key={group}
+                type="button"
+                onClick={() => {
+                  setActiveGroup(group)
+                  setSelectedMetric(metrics.find((metric) => metric.group === group)?.value ?? selectedMetric)
+                }}
+                className={`rounded-sm border px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${colorClass} ${isActive ? 'ring-1 ring-primary' : 'opacity-70 hover:opacity-100'}`}
+              >
+                {group === 'Economia' ? <Activity size={12} /> : <Building2 size={12} />}
+                <span className="truncate">{group}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* MÉTRICAS */}
+        <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-2.5 shadow-lg">
+          <p className="text-[10px] uppercase tracking-widest text-white/50 font-mono mb-2">
+            Selecione a métrica
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {activeMetrics.map((metric) => (
+              <button
+                key={metric.value}
+                type="button"
+                onClick={() => setSelectedMetric(metric.value)}
+                className={`rounded-sm border px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                  selectedMetric === metric.value
+                    ? 'border-primary bg-primary text-[#05202E]'
+                    : 'border-[#1B2A44] bg-[#101A2E] text-white/60 hover:text-white hover:border-primary/40'
+                }`}
+              >
+                {metric.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* TABELA */}
+        <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm shadow-lg overflow-hidden">
+          <div className="grid grid-cols-[44px_1fr_110px] sm:grid-cols-[56px_1fr_150px] gap-2 border-b border-[#1B2A44] bg-[#101A2E] px-3 py-2 text-[9px] font-bold uppercase tracking-widest text-white/50 font-mono">
+            <div className="text-center">Pos</div>
+            <div>{selected.scope === 'region' ? 'Região' : 'País'}</div>
+            <div className="text-right">Valor</div>
+          </div>
+
+          <div className="max-h-[600px] overflow-y-auto">
+            {rankings.map((ranking, index) => {
+              const medalColor =
+                index === 0 ? 'text-yellow-400'
+                : index === 1 ? 'text-slate-300'
+                : index === 2 ? 'text-orange-400'
+                : 'text-white/50'
+
+              return (
+                <div
+                  key={`${ranking.scope}-${ranking.id}`}
+                  className="grid grid-cols-[44px_1fr_110px] sm:grid-cols-[56px_1fr_150px] items-center gap-2 border-b border-[#1B2A44] last:border-0 px-3 py-2 hover:bg-white/5 transition-colors"
+                >
+                  <div className={`text-center text-[11px] font-mono font-bold ${medalColor}`}>
+                    {index < 3 ? (
+                      <span className="inline-flex items-center justify-center gap-1">
+                        <Trophy size={11} /> {index + 1}
+                      </span>
+                    ) : (
+                      `${index + 1}º`
+                    )}
+                  </div>
+
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {ranking.scope === 'region' ? (
+                      ranking.coatUrl ? (
+                        <img
+                          src={ranking.coatUrl}
+                          alt={`Brasão de ${ranking.name}`}
+                          className="h-8 w-8 shrink-0 rounded-full border border-[#1B2A44] object-cover bg-black/50"
+                        />
+                      ) : (
+                        <div className="h-8 w-8 shrink-0 rounded-full border border-[#1B2A44] bg-black/50 flex items-center justify-center">
+                          <MapPin size={13} className="text-primary/70" />
+                        </div>
+                      )
+                    ) : ranking.flagUrl ? (
+                      <img
+                        src={ranking.flagUrl}
+                        alt={`Bandeira de ${ranking.name}`}
+                        className="h-4 w-7 shrink-0 rounded-sm border border-[#1B2A44] object-cover"
+                      />
+                    ) : isValidEmoji(ranking.flagEmoji) ? (
+                      <span className="shrink-0 text-base leading-none">{ranking.flagEmoji}</span>
+                    ) : (
+                      <div className="h-4 w-7 shrink-0 rounded-sm border border-[#1B2A44] bg-black/50 flex items-center justify-center">
+                        <Flag size={11} className="text-white/40" />
+                      </div>
+                    )}
+
+                    <div className="min-w-0">
+                      {ranking.scope === 'region' ? (
+                        <Link
+                          href={`/game/regiao/${ranking.id}`}
+                          className="block truncate text-[11px] font-bold uppercase tracking-wider text-white hover:text-primary transition-colors"
+                        >
+                          {ranking.name}
+                        </Link>
+                      ) : (
+                        <Link
+                          href={`/game/pais/${ranking.countrySlug ?? ranking.countryId ?? ranking.id}`}
+                          className="block truncate text-[11px] font-bold uppercase tracking-wider text-white hover:text-primary transition-colors"
+                        >
+                          {ranking.name}
+                        </Link>
+                      )}
+                      {ranking.scope === 'region' && ranking.countryName && (
+                        <p className="truncate text-[9px] text-white/40 font-mono uppercase tracking-wider">
+                          {ranking.countryName}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="text-right font-mono text-[11px] font-bold text-primary">
+                    {ranking.formattedValue}
+                  </div>
                 </div>
-              </div>
-              <div className="text-right font-mono text-sm font-bold text-primary">{ranking.formattedValue}</div>
-            </div>
-          ))}
+              )
+            })}
+          </div>
         </div>
+
       </div>
     </div>
   )
