@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase/client'
+import type { MapSelection } from '@/components/DynamicMap'
 import {
   Eye,
   EyeOff,
@@ -32,6 +33,14 @@ type RegionData = {
   population: number | null
 }
 
+type MapRegionRow = {
+  id: string
+  country_id: number | null
+  iso3: string | null
+  name: string | null
+  coat_of_arms_source_url: string | null
+}
+
 type EconomyData = {
   money: number | null
 }
@@ -46,6 +55,8 @@ type CountryRow = {
   language: string | null
   religion: string | null
   state_structure: string | null
+  slug: string | null
+  color: string | null
 }
 
 type EconomyRow = {
@@ -68,6 +79,8 @@ type CountryData = {
   language: string | null
   religion: string | null
   state_structure: string | null
+  slug: string | null
+  color: string | null
   economy: EconomyData | null
   regions: RegionData[]
 }
@@ -92,6 +105,25 @@ function StatBox({ icon, label, value }: StatBoxProps) {
   )
 }
 
+async function fetchAllRegions() {
+  const pageSize = 1000
+  const rows: (MapRegionRow & { population: number | null })[] = []
+
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('regions')
+      .select('id, country_id, iso3, name, coat_of_arms_source_url, population')
+      .range(from, from + pageSize - 1)
+
+    if (error) return { data: rows, error }
+
+    rows.push(...((data ?? []) as (MapRegionRow & { population: number | null })[]))
+    if (!data || data.length < pageSize) break
+  }
+
+  return { data: rows, error: null }
+}
+
 export default function CadastroPage() {
   const router = useRouter()
   const [step, setStep] = useState<1 | 2>(1)
@@ -106,6 +138,7 @@ export default function CadastroPage() {
 
   const [countries, setCountries] = useState<CountryData[]>([])
   const [loadingCountries, setLoadingCountries] = useState(true)
+  const [mapRegions, setMapRegions] = useState<MapRegionRow[]>([])
 
   useEffect(() => {
     let mounted = true
@@ -117,11 +150,11 @@ export default function CadastroPage() {
         supabase
           .from('countries')
           .select(
-            'id, name, is_active, flag_emoji, flag_url, capital, language, religion, state_structure',
+            'id, name, is_active, flag_emoji, flag_url, capital, language, religion, state_structure, slug, color',
           )
           .order('name', { ascending: true }),
         supabase.from('economy').select('country_id, money'),
-        supabase.from('regions').select('country_id, population'),
+        fetchAllRegions(),
       ])
 
       if (!mounted) return
@@ -143,7 +176,8 @@ export default function CadastroPage() {
 
       const countryRows: CountryRow[] = countriesResult.data ?? []
       const economyRows: EconomyRow[] = economyResult.data ?? []
-      const regionRows: RegionRow[] = regionsResult.data ?? []
+      const allRegions = regionsResult.data ?? []
+      const regionRows: RegionRow[] = allRegions
 
       const economyByCountry = new Map<number, EconomyData>()
       for (const economy of economyRows) {
@@ -173,11 +207,14 @@ export default function CadastroPage() {
         language: country.language,
         religion: country.religion,
         state_structure: country.state_structure,
+        slug: country.slug,
+        color: country.color,
         economy: economyByCountry.get(country.id) ?? null,
         regions: regionsByCountry.get(country.id) ?? [],
       }))
 
       setCountries(mappedCountries)
+      setMapRegions(allRegions)
       setLoadingCountries(false)
     }
 
@@ -187,6 +224,31 @@ export default function CadastroPage() {
       mounted = false
     }
   }, [])
+
+  const mapCountries = useMemo(
+    () =>
+      countries.map((country) => ({
+        id: country.id,
+        name: country.name,
+        slug: country.slug,
+        color: country.color,
+      })),
+    [countries],
+  )
+
+  function handleMapClick(
+    _regionName: string,
+    countryName: string,
+    _coatOfArmsUrl?: string | null,
+    _regionId?: string | null,
+    selection?: MapSelection,
+  ) {
+    const found =
+      countries.find((country) => country.id === selection?.countryId) ??
+      countries.find((country) => country.name === countryName)
+
+    if (found) setSelectedCountry(found)
+  }
 
   async function handleRegister() {
     if (!selectedCountry) {
@@ -415,7 +477,11 @@ export default function CadastroPage() {
 
           <div className="flex h-full min-h-0 w-full flex-col gap-5 lg:w-[68%] xl:w-[71%]">
             <div className="relative z-0 h-[42vh] min-h-[420px] max-h-[620px] w-full shrink-0 overflow-hidden rounded-2xl border border-surface-border bg-surface-card shadow-2xl">
-              <DynamicMap />
+              <DynamicMap
+                countries={mapCountries}
+                regions={mapRegions}
+                onRegionClick={handleMapClick}
+              />
             </div>
 
             <div className="custom-scrollbar relative flex min-h-[300px] flex-1 flex-col overflow-y-auto rounded-2xl border border-surface-border bg-surface-card p-7 shadow-2xl sm:p-8">
