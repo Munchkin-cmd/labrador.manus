@@ -1,49 +1,199 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { useAuthStore } from '@/store/authStore'
 import { supabase } from '@/lib/supabase/client'
-import { ArrowLeft, Plus, FileText, CheckCircle2, Loader2, Image as ImageIcon } from 'lucide-react'
+import type { Database } from '@/lib/database'
+import {
+  ArrowLeft, FileText, CheckCircle2, Image as ImageIcon,
+  Building2, Users, Scale, Coins, Globe
+} from 'lucide-react'
+
+type CountryRow = Database['public']['Tables']['countries']['Row']
+type PolicyRow = Database['public']['Tables']['policies']['Row']
+
+type CountryInfo = Pick<CountryRow, 'id' | 'name' | 'banner_urls'>
+
+type CategoryDef = {
+  key: string
+  label: string
+  description: string
+  aliases: string[]
+  Icon: React.ComponentType<{ size?: number; className?: string }>
+}
+
+const CATEGORIES: CategoryDef[] = [
+  {
+    key: 'governo',
+    label: 'Governo',
+    description: 'Estrutura do Estado, regime e administração pública.',
+    aliases: ['governo', 'government', 'estado', 'state'],
+    Icon: Building2,
+  },
+  {
+    key: 'sociedade',
+    label: 'Sociedade',
+    description: 'Direitos, costumes, religião e políticas sociais.',
+    aliases: ['sociedade', 'society', 'social'],
+    Icon: Users,
+  },
+  {
+    key: 'lei_ordem',
+    label: 'Lei e Ordem',
+    description: 'Segurança, justiça e aplicação da lei.',
+    aliases: ['lei_ordem', 'lei', 'ordem', 'law', 'order', 'law_and_order', 'lei-e-ordem'],
+    Icon: Scale,
+  },
+  {
+    key: 'economia',
+    label: 'Economia',
+    description: 'Tributos, comércio, indústria e finanças.',
+    aliases: ['economia', 'economy', 'economic'],
+    Icon: Coins,
+  },
+  {
+    key: 'internacional',
+    label: 'Internacional',
+    description: 'Relações exteriores, defesa e diplomacia.',
+    aliases: ['internacional', 'international', 'externo', 'foreign'],
+    Icon: Globe,
+  },
+]
+
+function normalize(v: string | null | undefined) {
+  if (!v) return ''
+  return v
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[\s-]+/g, '_')
+}
+
+function matchCategory(type: string | null | undefined): string {
+  const t = normalize(type)
+  if (!t) return 'outras'
+  for (const c of CATEGORIES) {
+    for (const alias of c.aliases) {
+      const a = normalize(alias)
+      if (t === a || t.includes(a)) return c.key
+    }
+  }
+  return 'outras'
+}
+
+function safeDecode(value: string) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
 
 export default function CountryPoliticaPage() {
   const router = useRouter()
   const params = useParams()
-  const countryId = params.id as string
-  const { country: myCountry } = useAuthStore()
 
-  const [countryData, setCountryData] = useState<any>(null)
-  const [policies, setPolicies] = useState<any[]>([])
+  const rawId = params?.id
+  const param = typeof rawId === 'string' ? rawId : undefined
+
+  const [countryData, setCountryData] = useState<CountryInfo | null>(null)
+  const [policies, setPolicies] = useState<PolicyRow[]>([])
   const [loading, setLoading] = useState(true)
 
-  const isMyCountry = Number(myCountry?.id) === Number(countryId)
-
   useEffect(() => {
+    let cancelled = false
+
     async function fetchData() {
-      if (!countryId) return
+      if (!param) {
+        setLoading(false)
+        return
+      }
+
       setLoading(true)
 
-      const { data: cData } = await supabase
-        .from('countries')
-        .select('name, banner_urls')
-        .eq('id', Number(countryId))
-        .single()
+      try {
+        const decoded = safeDecode(param).trim()
+        const isNumeric = /^\d+$/.test(decoded)
 
-      setCountryData(cData)
+        let cData: CountryInfo | null = null
 
-      const { data: pData } = await supabase
-        .from('policies')
-        .select('*')
-        .eq('author_country_id', Number(countryId))
-        .eq('status', 'active')
-        .order('created_at', { ascending: false })
+        // 1) Por ID numérico
+        if (isNumeric) {
+          const res = await supabase
+            .from('countries')
+            .select('id, name, banner_urls')
+            .eq('id', Number(decoded))
+            .maybeSingle()
+          cData = res.data
+        }
 
-      setPolicies(pData || [])
-      setLoading(false)
+        // 2) Por slug
+        if (!cData) {
+          const res = await supabase
+            .from('countries')
+            .select('id, name, banner_urls')
+            .eq('slug', decoded)
+            .maybeSingle()
+          cData = res.data
+        }
+
+        // 3) Por nome
+        if (!cData) {
+          const res = await supabase
+            .from('countries')
+            .select('id, name, banner_urls')
+            .eq('name', decoded)
+            .maybeSingle()
+          cData = res.data
+        }
+
+        if (cancelled) return
+
+        if (!cData) {
+          setCountryData(null)
+          setPolicies([])
+          return
+        }
+
+        setCountryData(cData)
+
+        const { data: pData } = await supabase
+          .from('policies')
+          .select('*')
+          .eq('author_country_id', cData.id)
+          .eq('status', 'active')
+          .order('created_at', { ascending: false })
+
+        if (cancelled) return
+        setPolicies(pData ?? [])
+      } catch (err) {
+        console.error('Erro ao carregar políticas do país:', err)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
     }
+
     fetchData()
-  }, [countryId])
+    return () => { cancelled = true }
+  }, [param])
+
+  const grouped = useMemo(() => {
+    const map = new Map<string, PolicyRow[]>()
+    for (const c of CATEGORIES) map.set(c.key, [])
+    map.set('outras', [])
+
+    for (const p of policies) {
+      const key = matchCategory(p.type)
+      const bucket = map.get(key)
+      if (bucket) bucket.push(p)
+    }
+
+    return map
+  }, [policies])
+
+  const others = grouped.get('outras') ?? []
+  const bannerUrl = countryData?.banner_urls?.[0]
 
   if (loading) {
     return (
@@ -53,22 +203,24 @@ export default function CountryPoliticaPage() {
     )
   }
 
-  const bannerUrl = countryData?.banner_urls?.[0]
-
   return (
     <div className="flex flex-col w-full pb-12 pt-68">
-      <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
+      <div className="flex flex-col gap-4 w-full max-w-[1200px] mx-auto px-2 md:px-3">
 
-        {/* BANNER DO PAÍS */}
-        <div className="relative w-full h-48 md:h-64 rounded-sm overflow-hidden border border-[#1B2A44] shadow-lg bg-[#0B1220]">
+        {/* BANNER */}
+        <div className="relative w-full h-56 md:h-72 rounded-sm overflow-hidden border border-[#1B2A44] shadow-lg bg-[#0B1220]">
           {bannerUrl ? (
-            <img src={bannerUrl} alt="Banner" className="w-full h-full object-cover" />
+            <img
+              src={bannerUrl}
+              alt={countryData?.name || 'Banner'}
+              className="w-full h-full object-cover opacity-60"
+            />
           ) : (
             <div className="w-full h-full flex items-center justify-center">
               <ImageIcon size={48} className="text-white/10" />
             </div>
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0B1220] via-[#0B1220]/60 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#05070D] via-[#05070D]/75 to-transparent" />
 
           <div className="absolute top-2.5 left-2.5 z-20">
             <button
@@ -80,69 +232,104 @@ export default function CountryPoliticaPage() {
             </button>
           </div>
 
-          <div className="absolute bottom-0 inset-x-0 p-3 md:p-4 flex items-end justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-xl md:text-2xl font-black text-white uppercase tracking-wider drop-shadow-lg truncate">
-                Políticas Nacionais
-              </h1>
-              <p className="text-primary/80 font-mono text-[11px] md:text-xs mt-1 uppercase tracking-widest font-bold truncate">
-                {countryData?.name}
-              </p>
-            </div>
-
-            {isMyCountry && (
-              <Link
-                href="/game/politica/create"
-                className="bg-primary hover:bg-primary-dark text-[#05202E] font-black px-3 py-2 rounded-sm transition-colors flex items-center gap-1.5 shadow-[0_0_10px_rgba(56,189,248,0.25)] shrink-0 text-[10px] uppercase tracking-wider"
-              >
-                <Plus size={14} /> Criar Nova Política
-              </Link>
-            )}
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 z-10">
+            <h1 className="text-2xl md:text-4xl font-black text-white uppercase tracking-wider drop-shadow-xl">
+              {countryData ? `Políticas — ${countryData.name}` : 'Políticas Nacionais'}
+            </h1>
+            <p className="text-white/75 text-[11px] md:text-xs font-mono italic mt-2 max-w-2xl leading-relaxed">
+              {countryData
+                ? 'Painel de políticas ativas desta nação. Cada política aprovada no parlamento altera os rumos do país nos eixos de governo, sociedade, lei e ordem, economia e relações internacionais.'
+                : 'País não encontrado.'}
+            </p>
           </div>
         </div>
 
-        {/* LISTA DE POLÍTICAS */}
-        {policies.length === 0 ? (
-          <div className="rounded-sm border border-[#1B2A44] bg-[#0B1220] p-6 text-center shadow-lg">
-            <FileText size={40} className="mx-auto mb-2 text-white/20" />
-            <p className="text-[11px] font-mono uppercase tracking-widest text-white/40">
-              Este país não possui políticas ativas.
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {policies.map(policy => (
-              <div
-                key={policy.id}
-                className="bg-[#0B1220] border border-[#1B2A44] rounded-sm overflow-hidden shadow-lg group"
-              >
-                <div className="h-32 bg-black/50 relative overflow-hidden">
-                  {policy.image_url ? (
-                    <img
-                      src={policy.image_url}
-                      alt={policy.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-white/10">
-                      <ImageIcon size={24} />
-                    </div>
-                  )}
-                  <div className="absolute top-1.5 right-1.5 bg-green-500/20 text-green-400 border border-green-500/30 px-1.5 py-0.5 rounded-sm text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 backdrop-blur-md">
-                    <CheckCircle2 size={10} /> Ativa
-                  </div>
-                </div>
-                <div className="p-2.5">
-                  <h3 className="text-white font-bold text-[13px] leading-tight mb-1">{policy.title}</h3>
-                  <p className="text-white/60 text-[11px] line-clamp-3 leading-relaxed">
-                    {policy.description}
-                  </p>
-                </div>
+        {/* 5 CATEGORIAS + OUTRAS (sem botão de criar) */}
+        {countryData && [...CATEGORIES, {
+          key: 'outras',
+          label: 'Outras',
+          description: 'Políticas que não se encaixam nas categorias principais.',
+          aliases: [],
+          Icon: FileText,
+        }].map((cat) => {
+          const items = grouped.get(cat.key) ?? []
+          if (cat.key === 'outras' && items.length === 0) return null
+          const Icon = cat.Icon
+
+          return (
+            <section
+              key={cat.key}
+              className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-3 shadow-lg flex flex-col gap-2"
+            >
+              <div className="flex items-center gap-2 border-b border-[#1B2A44] pb-2">
+                <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+                <Icon size={14} className="text-primary" />
+                <h2 className="text-[11px] font-bold text-white uppercase tracking-widest">
+                  {cat.label}
+                </h2>
+                <span className="ml-auto text-[9px] font-mono text-white/40 uppercase tracking-wider">
+                  {items.length} {items.length === 1 ? 'política' : 'políticas'}
+                </span>
               </div>
-            ))}
+
+              <p className="text-white/40 text-[10px] font-mono italic">
+                {cat.description}
+              </p>
+
+              {items.length === 0 ? (
+                <p className="text-white/30 text-[10px] font-mono uppercase tracking-wider text-center py-3">
+                  Nenhuma política cadastrada nesta categoria.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-1">
+                  {items.map((policy) => (
+                    <PolicyCard key={policy.id} policy={policy} />
+                  ))}
+                </div>
+              )}
+            </section>
+          )
+        })}
+
+        {!countryData && (
+          <div className="rounded-sm border border-[#1B2A44] bg-[#0B1220] p-6 text-center shadow-lg">
+            <p className="text-[11px] font-mono uppercase tracking-widest text-white/40">
+              País não encontrado.
+            </p>
           </div>
         )}
 
+      </div>
+    </div>
+  )
+}
+
+function PolicyCard({ policy }: { policy: PolicyRow }) {
+  return (
+    <div className="bg-[#101A2E] border border-[#1B2A44] rounded-sm overflow-hidden shadow-lg group flex flex-col">
+      <div className="h-36 bg-black/50 relative overflow-hidden shrink-0">
+        {policy.image_url ? (
+          <img
+            src={policy.image_url}
+            alt={policy.title}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-white/10">
+            <ImageIcon size={24} />
+          </div>
+        )}
+        <div className="absolute top-1.5 right-1.5 bg-green-500/20 text-green-400 border border-green-500/30 px-1.5 py-0.5 rounded-sm text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 backdrop-blur-md">
+          <CheckCircle2 size={10} /> Ativa
+        </div>
+      </div>
+      <div className="p-3 flex-1 flex flex-col">
+        <h3 className="text-white font-bold text-[13px] leading-tight mb-1">
+          {policy.title}
+        </h3>
+        <p className="text-white/60 text-[11px] line-clamp-4 leading-relaxed">
+          {policy.description}
+        </p>
       </div>
     </div>
   )

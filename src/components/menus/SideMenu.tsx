@@ -31,6 +31,7 @@ const MENU_GROUPS: MenuGroup[] = [
     icon: Home,
     items: [
       { label: 'HOME', href: '/game/home', icon: Home },
+      { label: 'NAÇÕES UNIDAS', href: '/game/onu', icon: Map },
     ]
   },
   {
@@ -40,7 +41,7 @@ const MENU_GROUPS: MenuGroup[] = [
     items: [
       { label: 'MAPA', href: '/game/mapa', icon: Map },
       { label: 'RANKING', href: '/game/rankings', icon: Trophy },
-      { label: 'MERCADO', href: '/game/mercado', icon: Store },
+      { label: 'COMERCIO', href: '/game/mercado', icon: Store },
     ]
   },
   {

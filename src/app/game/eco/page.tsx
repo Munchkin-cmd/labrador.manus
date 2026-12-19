@@ -198,6 +198,23 @@ export default function ControlePage() {
     { icon: <Anchor size={14} />, label: 'Submarinos', value: military?.submarine },
   ]
 
+  // Agrupa edifícios por building_type na região selecionada (soma as quantidades de lotes diferentes)
+  const groupedDemolishBuildings = (() => {
+    const map = new Map<string, { building_type: string; name: string; quantity: number }>()
+    for (const b of buildings) {
+      if (b.region_id !== demolishRegionId) continue
+      const existing = map.get(b.building_type)
+      const qty = Number(b.quantity ?? 0)
+      const name = b.building_catalog?.name || b.building_type
+      if (existing) {
+        existing.quantity += qty
+      } else {
+        map.set(b.building_type, { building_type: b.building_type, name, quantity: qty })
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name))
+  })()
+
   return (
     <div className="flex flex-col w-full pb-12 pt-68">
       <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
@@ -529,9 +546,9 @@ export default function ControlePage() {
                   onChange={e => setDemolishBuildingType(e.target.value)}
                 >
                   <option value="">Selecione o edifício...</option>
-                  {buildings.filter(b => b.region_id === demolishRegionId).map(b => (
-                    <option key={b.id} value={b.building_type}>
-                      {b.building_catalog?.name || b.building_type} (Tem: {b.quantity})
+                  {groupedDemolishBuildings.map(b => (
+                    <option key={b.building_type} value={b.building_type}>
+                      {b.name} (Tem: {b.quantity})
                     </option>
                   ))}
                 </select>

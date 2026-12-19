@@ -27,16 +27,11 @@ type CountryInfo = {
 }
 
 const DIPLOMATIC_MESSAGES = [
-  { id: 'formal_positive', title: '🌟 Mensagem de Amizade', content: 'O governo do seu país envia suas mais sinceras saudações e deseja estabelecer laços de cooperação e prosperidade mútua.', effect_relation: 15, effect_approval: 5, effect_trust: 5 },
-  { id: 'formal_negative', title: '📜 Nota de Repúdio', content: 'O governo do seu país expressa sua profunda preocupação com as recentes ações do seu governo, que consideramos uma ameaça à estabilidade regional.', effect_relation: -20, effect_approval: -5, effect_trust: -10 },
-  { id: 'insult', title: '🤬 Insulto Grave', content: 'Vocês são um bando de incompetentes e a sua liderança é um lixo! Não passam de um país de terceira categoria!', effect_relation: -50, effect_approval: -20, effect_trust: -30 },
-  { id: 'threat', title: '⚡ Ameaça de Guerra', content: 'Seu país está brincando com fogo. Se continuar com essa atitude, não hesitaremos em usar todos os meios necessários para proteger nossos interesses.', effect_relation: -40, effect_approval: -15, effect_trust: -20 },
+  { id: 'formal_positive', title: 'Mensagem de Amizade', content: 'O governo do seu país envia suas mais sinceras saudações e deseja estabelecer laços de cooperação e prosperidade mútua.', effect_relation: 15, effect_approval: 5, effect_trust: 5 },
+  { id: 'formal_negative', title: 'Nota de Repúdio', content: 'O governo do seu país expressa sua profunda preocupação com as recentes ações do seu governo, que consideramos uma ameaça à estabilidade regional.', effect_relation: -20, effect_approval: -5, effect_trust: -10 },
+  { id: 'insult', title: 'Insulto Grave', content: 'Vocês são um bando de incompetentes e a sua liderança é um lixo! Não passam de um país de terceira categoria!', effect_relation: -50, effect_approval: -20, effect_trust: -30 },
+  { id: 'threat', title: 'Ameaça de Guerra', content: 'Seu país está brincando com fogo. Se continuar com essa atitude, não hesitaremos em usar todos os meios necessários para proteger nossos interesses.', effect_relation: -40, effect_approval: -15, effect_trust: -20 },
 ]
-
-function isValidEmoji(value?: string | null): boolean {
-  if (!value) return false
-  return /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(value)
-}
 
 export default function PaisPage() {
   const params = useParams()
@@ -249,7 +244,7 @@ export default function PaisPage() {
 
       await supabase.rpc('notify_country', { p_country_id: country.id, p_message: msg.content, p_title: `${msg.title} de ${myCountry.name}`, p_type: 'message' })
 
-      setSuccess(`✅ ${msg.title} enviada com sucesso!`)
+      setSuccess(`${msg.title} enviada com sucesso!`)
       setShowMessageModal(false)
       setSelectedMessage('')
       setRelation(prev => prev ? { ...prev, relation_score: newScore } : null)
@@ -265,27 +260,33 @@ export default function PaisPage() {
     if (e) e.preventDefault()
     if (!user || !myCountry || !country || isMyCountry) return
 
+    setError('')
+    setSuccess('')
+
     const hasEmbassy = relation?.has_embassy === true
-    if (!hasEmbassy) {
-      const { data: econ } = await supabase.from('economy').select('money').eq('country_id', myCountry.id).single()
-      if (!econ || econ.money < 100000000) { setError('❌ Dinheiro insuficiente (R$ 100.000.000)'); return }
-      await supabase.from('economy').update({ money: econ.money - 100000000 }).eq('country_id', myCountry.id)
+
+    const { data, error: rpcError } = hasEmbassy
+      ? await supabase.rpc('destroy_embassy', { p_from_country: myCountry.id, p_to_country: country.id })
+      : await supabase.rpc('build_embassy', { p_from_country: myCountry.id, p_to_country: country.id })
+
+    if (rpcError) {
+      setError(rpcError.message)
+      setTimeout(() => setError(''), 4000)
+      return
     }
 
-    try {
-      const scoreChange = hasEmbassy ? -20 : 10
-      const newScore = Math.min(100, (relation?.relation_score ?? 50) + scoreChange)
-      await supabase.from('diplomacy').upsert({
-        country_a_id: Math.min(myCountry.id, country.id),
-        country_b_id: Math.max(myCountry.id, country.id),
-        has_embassy: !hasEmbassy, relation_score: newScore, updated_at: new Date().toISOString(),
-      }, { onConflict: 'country_a_id, country_b_id' })
-
-      setRelation(prev => prev ? { ...prev, has_embassy: !hasEmbassy, relation_score: newScore } : null)
-      setSuccess(hasEmbassy ? '💥 Embaixada destruída! (-20).' : '✅ Embaixada construída! (+10).')
-    } catch (err: any) {
-      setError(err.message || 'Erro ao construir/destruir embaixada')
+    const res = data as { success?: boolean; message?: string; error?: string } | null
+    if (!res?.success) {
+      setError(res?.error || 'Erro desconhecido')
+      setTimeout(() => setError(''), 4000)
+      return
     }
+
+    const newHasEmbassy = !hasEmbassy
+    const newScore = Math.max(0, Math.min(100, (relation?.relation_score ?? 50) + (newHasEmbassy ? 10 : -20)))
+    setRelation(prev => prev ? { ...prev, has_embassy: newHasEmbassy, relation_score: newScore } : null)
+
+    setSuccess(res.message || (newHasEmbassy ? 'Embaixada construída.' : 'Embaixada destruída.'))
     setTimeout(() => setSuccess(''), 4000)
   }
 
@@ -374,8 +375,6 @@ export default function PaisPage() {
             <div className="w-16 h-11 md:w-24 md:h-16 rounded-sm border border-[#1B2A44] overflow-hidden shadow-lg bg-black/50 shrink-0 flex items-center justify-center">
               {country.flag_url ? (
                 <img src={country.flag_url} alt="Flag" className="w-full h-full object-cover" />
-              ) : isValidEmoji(country.flag_emoji) ? (
-                <div className="w-full h-full flex items-center justify-center text-2xl text-white/70">{country.flag_emoji}</div>
               ) : (
                 <Flag size={24} className="text-white/30" />
               )}
@@ -665,6 +664,28 @@ export default function PaisPage() {
         </Section>
 
       </div>
+
+      {/* TOASTS (success / error) */}
+      {(success || error) && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] max-w-md w-[calc(100%-1rem)] pointer-events-none">
+          {success && (
+            <div className="flex items-start gap-2 rounded-sm border border-green-500/20 bg-green-500/10 px-3 py-2 text-[11px] text-green-400 shadow-lg backdrop-blur-md pointer-events-auto">
+              <span>{success}</span>
+              <button onClick={() => setSuccess('')} className="ml-auto text-green-400/60 hover:text-green-400">
+                <X size={12} />
+              </button>
+            </div>
+          )}
+          {error && (
+            <div className="flex items-start gap-2 rounded-sm border border-red-500/20 bg-red-500/10 px-3 py-2 text-[11px] text-red-400 shadow-lg backdrop-blur-md pointer-events-auto mt-1.5">
+              <span>{error}</span>
+              <button onClick={() => setError('')} className="ml-auto text-red-400/60 hover:text-red-400">
+                <X size={12} />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* MODAL MENSAGEM */}
       {showMessageModal && (
