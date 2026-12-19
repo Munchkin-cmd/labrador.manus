@@ -168,7 +168,6 @@ export function useEco() {
     if (!countryId) return { success: false, error: 'País não encontrado' }
 
     try {
-      // ✅ Limite de 7 por região removido — agora não há checagem no client.
       const { data, error } = await supabase.rpc('construct_building', {
         p_country_id: countryId,
         p_region_id: regionId,
@@ -210,14 +209,16 @@ export function useEco() {
     }
   }
 
-  async function produceEquipment(unitType: string, quantity: number = 1): Promise<RpcResult> {
+  async function produceEquipment(unitType: string, regionId: string, quantity: number = 1): Promise<RpcResult> {
     if (!countryId) return { success: false, error: 'País não encontrado' }
+    if (!regionId) return { success: false, error: 'Região inválida para produzir.' }
 
     try {
       const { data, error } = await supabase.rpc('produce_equipment', {
         p_country_id: countryId,
         p_unit_type: unitType,
         p_quantity: quantity,
+        p_region_id: regionId,
       })
 
       if (error) return { success: false, error: error.message }
