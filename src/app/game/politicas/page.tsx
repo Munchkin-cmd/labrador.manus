@@ -8,7 +8,8 @@ import { supabase } from '@/lib/supabase/client'
 import type { Database } from '@/lib/database'
 import {
   ArrowLeft, Plus, FileText, CheckCircle2, Image as ImageIcon,
-  Building2, Users, Scale, Coins, Globe, Trash2, Loader2
+  Building2, Users, Scale, Coins, Globe, Trash2, Loader2,
+  type LucideIcon,
 } from 'lucide-react'
 
 type CountryRow = Database['public']['Tables']['countries']['Row']
@@ -21,7 +22,7 @@ type CategoryDef = {
   label: string
   description: string
   aliases: string[]
-  Icon: React.ComponentType<{ size?: number; className?: string }>
+  Icon: LucideIcon
 }
 
 const CATEGORIES: CategoryDef[] = [
@@ -174,7 +175,6 @@ export default function MyPoliticasPage() {
       const res = data as RevokeResult | null
 
       if (!res?.success) {
-        // Fallback: marca policies.status = 'revoked' direto (quando RLS permitir)
         const { error: updateError } = await supabase
           .from('policies')
           .update({ status: 'revoked' })
