@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
-import { X, ShieldAlert, Loader2, Sword } from 'lucide-react'
+import { X, ShieldAlert, Loader2, Sword, Mountain } from 'lucide-react'
 
 type Equipment = {
   type: string
@@ -31,6 +31,12 @@ type AttackResult = {
   food_cost?: number
   water_cost?: number
   oil_cost?: number
+  terrain_relief?: string | null
+}
+
+type TerrainRule = {
+  atk_multiplier: number
+  def_multiplier: number
 }
 
 interface AttackModalProps {
@@ -118,6 +124,7 @@ function parseAttackResult(value: unknown): AttackResult | null {
   const result: AttackResult = { success: candidate.success }
   if (typeof candidate.message === 'string') result.message = candidate.message
   if (typeof candidate.error === 'string') result.error = candidate.error
+  if (typeof candidate.terrain_relief === 'string') result.terrain_relief = candidate.terrain_relief
 
   for (const field of ['damage', 'money_cost', 'food_cost', 'water_cost', 'oil_cost'] as const) {
     const num = Number(candidate[field] ?? 0)
@@ -129,6 +136,10 @@ function parseAttackResult(value: unknown): AttackResult | null {
 
 function packagesFor(quantity: number): number {
   return Math.ceil(quantity / 100)
+}
+
+function pctFromMult(mult: number): number {
+  return Math.round((mult - 1) * 100)
 }
 
 export function AttackModal({
@@ -147,6 +158,10 @@ export function AttackModal({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
+  const [targetRelief, setTargetRelief] = useState<string | null>(null)
+  const [terrainRules, setTerrainRules] = useState<Record<string, TerrainRule>>({})
+  const [participantSide, setParticipantSide] = useState<'attacker' | 'defender' | null>(null)
+
   useEffect(() => {
     let cancelled = false
 
@@ -154,7 +169,7 @@ export function AttackModal({
       setLoading(true)
       setError('')
 
-      const [catalogResponse, militaryResponse, xpResponse] = await Promise.all([
+      const [catalogResponse, militaryResponse, xpResponse, regionResponse, participantResponse] = await Promise.all([
         supabase.from('equipment_catalog').select('*'),
         countryId > 0
           ? supabase.from('military').select('*').eq('country_id', countryId).maybeSingle()
@@ -162,13 +177,16 @@ export function AttackModal({
         countryId > 0
           ? supabase.from('combat_xp').select('experience').eq('country_id', countryId).maybeSingle()
           : Promise.resolve({ data: null, error: null }),
+        supabase.from('regions').select('relief').eq('id', targetRegionId).maybeSingle(),
+        countryId > 0
+          ? supabase.from('war_participants').select('side').eq('war_id', warId).eq('country_id', countryId).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ])
 
       if (cancelled) return
 
-      if (catalogResponse.error) {
-        setError(catalogResponse.error.message)
-      } else {
+      if (catalogResponse.error) setError(catalogResponse.error.message)
+      else {
         const parsedCatalog = (catalogResponse.data ?? [])
           .map(parseCatalogRow)
           .filter((row): row is Equipment => row !== null)
@@ -176,15 +194,10 @@ export function AttackModal({
         setCatalog(parsedCatalog)
       }
 
-      if (militaryResponse.error) {
-        setError(militaryResponse.error.message)
-      } else {
-        setMilitary(parseMilitaryRow(militaryResponse.data))
-      }
+      if (militaryResponse.error) setError(militaryResponse.error.message)
+      else setMilitary(parseMilitaryRow(militaryResponse.data))
 
-      if (xpResponse.error) {
-        setError(xpResponse.error.message)
-      }
+      if (xpResponse.error) setError(xpResponse.error.message)
 
       const experience = Number((xpResponse.data as { experience?: number } | null)?.experience ?? 0)
       const calculatedMultiplier =
@@ -200,18 +213,48 @@ export function AttackModal({
         : 1
 
       setXpMultiplier(calculatedMultiplier)
+
+      const relief = (regionResponse.data as { relief?: string | null } | null)?.relief ?? null
+      setTargetRelief(relief)
+
+      const sideRaw = (participantResponse.data as { side?: string } | null)?.side ?? null
+      setParticipantSide(sideRaw === 'attacker' || sideRaw === 'defender' ? sideRaw : null)
+
+      if (relief) {
+        const { data: rulesData } = await supabase
+          .from('terrain_combat_rules')
+          .select('unit_type, atk_multiplier, def_multiplier')
+          .eq('relief', relief)
+
+        if (!cancelled && rulesData) {
+          const map: Record<string, TerrainRule> = {}
+          for (const r of rulesData as Array<{ unit_type: string; atk_multiplier: number; def_multiplier: number }>) {
+            map[r.unit_type] = {
+              atk_multiplier: Number(r.atk_multiplier),
+              def_multiplier: Number(r.def_multiplier),
+            }
+          }
+          setTerrainRules(map)
+        }
+      }
+
       setLoading(false)
     }
 
     void loadData()
-    return () => {
-      cancelled = true
-    }
-  }, [countryId])
+    return () => { cancelled = true }
+  }, [countryId, warId, targetRegionId])
 
   function stockOf(type: string): number {
     if (!military) return 0
     return Number(military.units[type] ?? 0)
+  }
+
+  function terrainMultFor(type: string): number {
+    if (!participantSide) return 1
+    const rule = terrainRules[type]
+    if (!rule) return 1
+    return participantSide === 'attacker' ? rule.atk_multiplier : rule.def_multiplier
   }
 
   function handleQtyChange(type: string, value: string) {
@@ -240,7 +283,9 @@ export function AttackModal({
       const technologyLevel =
         military?.tech_levels[item.type] ?? military?.tech_levels[lower] ?? 0
       const technologyMultiplier = 1 + technologyLevel * 0.1
-      totalDamage += quantity * item.damage * xpMultiplier * technologyMultiplier
+      const terrainMult = terrainMultFor(item.type)
+
+      totalDamage += quantity * item.damage * xpMultiplier * technologyMultiplier * terrainMult
 
       if (LOGISTICS_TYPES.has(lower)) {
         const packages = packagesFor(quantity)
@@ -255,7 +300,8 @@ export function AttackModal({
     }
 
     return { totalDamage, totalMoney, totalFood, totalWater, totalOil, totalSoldiers }
-  }, [catalog, military, quantities, xpMultiplier])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalog, military, quantities, xpMultiplier, terrainRules, participantSide])
 
   async function handleSubmit() {
     const itemsPayload: AttackItem[] = Object.entries(quantities)
@@ -336,6 +382,23 @@ export function AttackModal({
             </div>
           )}
 
+          {/* TERRENO DA BATALHA */}
+          {targetRelief && participantSide && (
+            <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-800/60 p-3 text-sm">
+              <div className="flex items-center gap-2 text-slate-200">
+                <Mountain size={16} className="text-sky-400" />
+                Terreno da batalha: <strong className="text-sky-400">{targetRelief}</strong>
+              </div>
+              <span className={`rounded-md px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${
+                participantSide === 'attacker'
+                  ? 'bg-red-500/15 text-red-300 border border-red-500/30'
+                  : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+              }`}>
+                Você está {participantSide === 'attacker' ? 'atacando' : 'defendendo'}
+              </span>
+            </div>
+          )}
+
           <div className="mb-4 rounded-lg border border-yellow-700/50 bg-yellow-900/20 p-3 text-sm text-yellow-200">
             Multiplicador de dano por XP:{' '}
             <strong className="text-yellow-400">{xpMultiplier.toFixed(1)}x</strong>
@@ -343,11 +406,11 @@ export function AttackModal({
 
           {catalog.length === 0 ? (
             <div className="rounded-lg border border-slate-700 bg-slate-800 p-4 text-sm text-slate-300">
-              Nenhum equipamento encontrado no catálogo (<code>equipment_catalog</code> está vazio ou sem permissão de leitura).
+              Nenhum equipamento encontrado no catálogo.
             </div>
           ) : totalStock === 0 ? (
             <div className="mb-3 rounded-lg border border-slate-700 bg-slate-800 p-3 text-xs text-slate-300">
-              Você não possui unidades militares no momento (estoque total: 0). Produza equipamentos para atacar.
+              Você não possui unidades militares no momento. Produza equipamentos para atacar.
             </div>
           ) : null}
 
@@ -356,19 +419,29 @@ export function AttackModal({
               {catalog.map((item) => {
                 const stock = stockOf(item.type)
                 const disabled = stock <= 0
+                const terrainMult = terrainMultFor(item.type)
+                const pct = pctFromMult(terrainMult)
+                const showTerrain = targetRelief && participantSide && terrainMult !== 1
 
                 return (
                   <div
                     key={item.type}
-                    className={`flex items-center justify-between rounded-lg border border-slate-700 p-3 ${
+                    className={`flex items-center justify-between gap-2 rounded-lg border border-slate-700 p-3 ${
                       disabled ? 'bg-slate-800/40 opacity-60' : 'bg-slate-800'
                     }`}
                   >
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-bold text-white">{item.name}</p>
                       <p className="text-xs text-slate-400">
                         Estoque: {stock.toLocaleString()} | Dano base: {item.damage}
                       </p>
+                      {showTerrain && (
+                        <p className={`text-[11px] font-mono font-bold mt-0.5 ${
+                          pct >= 0 ? 'text-green-400' : 'text-red-400'
+                        }`}>
+                          {participantSide === 'attacker' ? 'Ataque' : 'Defesa'} em {targetRelief}: {pct >= 0 ? '+' : ''}{pct}% (×{terrainMult.toFixed(2)})
+                        </p>
+                      )}
                     </div>
                     <input
                       type="number"

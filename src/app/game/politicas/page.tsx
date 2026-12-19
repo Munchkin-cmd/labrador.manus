@@ -273,7 +273,7 @@ export default function MyPoliticasPage() {
 
         {/* BOTÃO ESTENDIDO */}
         <Link
-          href="/game/politica/create"
+          href="/game/politicas/create"
           className="w-full flex items-center justify-center gap-2 bg-primary hover:bg-primary-dark text-[#05202E] font-black px-4 py-3 rounded-sm transition-colors shadow-[0_0_15px_rgba(56,189,248,0.25)] text-[11px] uppercase tracking-wider"
         >
           <Plus size={16} /> Criar Nova Política

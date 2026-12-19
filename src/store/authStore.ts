@@ -30,9 +30,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setUser: (user) => {
     const current = get().user
 
-    if (user === null && current === null) {
-      return
-    }
+    if (user === null && current === null) return
 
     if (
       user &&
@@ -49,9 +47,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setCountry: (country) => {
     const current = get().country
 
-    if (country === null && current === null) {
-      return
-    }
+    if (country === null && current === null) return
 
     if (
       country &&
@@ -60,8 +56,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       country.name === current.name &&
       country.flag_emoji === current.flag_emoji &&
       country.flag_url === current.flag_url &&
-      JSON.stringify(country.banner_urls) ===
-        JSON.stringify(current.banner_urls)
+      JSON.stringify(country.banner_urls) === JSON.stringify(current.banner_urls)
     ) {
       return
     }
@@ -69,45 +64,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ country })
   },
 
-  setLoading: (loading) => {
-    set({ loading })
-  },
+  setLoading: (loading) => set({ loading }),
 
   fetchUserCountry: async () => {
     const { user } = get()
 
     if (!user) {
-      set({
-        country: null,
-        loading: false,
-      })
+      set({ country: null, loading: false })
       return
     }
 
     try {
       const { data: userData, error: userError } = await supabase
         .from('users')
-        .select('country_id')
+        .select('country_id, is_active')
         .eq('user_id', user.id)
         .maybeSingle()
 
       if (userError) {
         console.error('Erro ao buscar vínculo do usuário:', userError)
-
-        set({
-          country: null,
-          loading: false,
-        })
-
+        set({ country: null, loading: false })
         return
       }
 
-      if (!userData?.country_id) {
-        set({
-          country: null,
-          loading: false,
-        })
-
+      // Opção A: sem linha em public.users → conta encerrada (país eliminado em guerra).
+      // Faz signOut automático; usuário precisa de nova conta.
+      if (!userData || !userData.country_id) {
+        await get().signOut()
         return
       }
 
@@ -117,23 +100,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         .eq('id', userData.country_id)
         .maybeSingle()
 
-      if (countryError) {
+      if (countryError || !countryData) {
         console.error('Erro ao buscar dados do país:', countryError)
-
-        set({
-          country: null,
-          loading: false,
-        })
-
-        return
-      }
-
-      if (!countryData) {
-        set({
-          country: null,
-          loading: false,
-        })
-
+        set({ country: null, loading: false })
         return
       }
 
@@ -146,24 +115,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       })
     } catch (error: unknown) {
       console.error('Erro inesperado ao buscar país:', error)
-
-      set({
-        country: null,
-      })
+      set({ country: null })
     } finally {
-      set({
-        loading: false,
-      })
+      set({ loading: false })
     }
   },
 
   signOut: async () => {
     await supabase.auth.signOut()
-
-    set({
-      user: null,
-      country: null,
-      loading: false,
-    })
+    set({ user: null, country: null, loading: false })
   },
 }))

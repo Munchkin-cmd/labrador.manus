@@ -55,6 +55,18 @@ type TerrainRuleRow = {
   } | null
 }
 
+type CombatRule = {
+  unit_type: string
+  atk_multiplier: number
+  def_multiplier: number
+}
+
+type CombatUnitDef = {
+  key: string
+  label: string
+  icon: ReactNode
+}
+
 const BIOME_STYLES: Record<string, string> = {
   deserto: 'text-yellow-500 bg-yellow-500/10 border-yellow-500/30',
   pradarias: 'text-lime-500 bg-lime-500/10 border-lime-500/30',
@@ -72,6 +84,19 @@ const RELIEF_STYLES: Record<string, string> = {
   colina: 'text-amber-500 bg-amber-500/10 border-amber-500/30',
   colinas: 'text-amber-500 bg-amber-500/10 border-amber-500/30',
 }
+
+const COMBAT_UNITS: CombatUnitDef[] = [
+  { key: 'infantry',        label: 'Soldados',      icon: <Users size={14} /> },
+  { key: 'tank',            label: 'Tanques',       icon: <Shield size={14} /> },
+  { key: 'artillery',       label: 'Artilharia',    icon: <Crosshair size={14} /> },
+  { key: 'helicopter',      label: 'Helicópteros',  icon: <Plane size={14} className="rotate-45" /> },
+  { key: 'aircraft',        label: 'Aviões',        icon: <Plane size={14} /> },
+  { key: 'drone',           label: 'Drones',        icon: <Target size={14} /> },
+  { key: 'missile',         label: 'Mísseis',       icon: <Rocket size={14} /> },
+  { key: 'destroyer',       label: 'Navios',        icon: <Anchor size={14} /> },
+  { key: 'submarine',       label: 'Submarinos',    icon: <Anchor size={14} className="rotate-180" /> },
+  { key: 'nuclear_warhead', label: 'Ogivas',        icon: <Zap size={14} /> },
+]
 
 function normalizeKey(v: string) {
   return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -102,6 +127,14 @@ function resourceLabel(resource: string) {
   return map[resource] ?? resource
 }
 
+function pctFromMult(mult: number): number {
+  return Math.round((mult - 1) * 100)
+}
+
+function formatPct(pct: number): string {
+  return `${pct > 0 ? '+' : ''}${pct}%`
+}
+
 export default function RegionPage() {
   const params = useParams()
   const router = useRouter()
@@ -112,6 +145,7 @@ export default function RegionPage() {
   const [borders, setBorders] = useState<BorderData[]>([])
   const [factoriesCount, setFactoriesCount] = useState(0)
   const [productionTaxes, setProductionTaxes] = useState<ProductionTax[]>([])
+  const [combatRules, setCombatRules] = useState<CombatRule[]>([])
 
   useEffect(() => {
     let cancelled = false
@@ -137,6 +171,7 @@ export default function RegionPage() {
             setRegion(null)
             setBorders([])
             setProductionTaxes([])
+            setCombatRules([])
           }
           return
         }
@@ -209,7 +244,6 @@ export default function RegionPage() {
               const existing = map.get(resource)
               const mult = Number(rule.multiplier ?? 1)
               const allowed = Boolean(rule.allowed)
-              // Mantém o maior multiplicador permitido por recurso
               if (!existing || (allowed && mult > existing.multiplier)) {
                 map.set(resource, { resource, multiplier: mult, allowed })
               }
@@ -218,6 +252,32 @@ export default function RegionPage() {
           }
         } else {
           if (!cancelled) setProductionTaxes([])
+        }
+
+        // Modificadores de combate (dinâmicos pelo relevo da região)
+        if (typedRegion.relief) {
+          const { data: combatData, error: combatError } = await supabase
+            .from('terrain_combat_rules')
+            .select('unit_type, atk_multiplier, def_multiplier')
+            .eq('relief', typedRegion.relief)
+
+          if (combatError) {
+            console.error('Erro ao buscar modificadores de combate:', combatError)
+            if (!cancelled) setCombatRules([])
+          } else if (combatData) {
+            const parsed: CombatRule[] = (combatData as Array<{
+              unit_type: string
+              atk_multiplier: number
+              def_multiplier: number
+            }>).map(r => ({
+              unit_type: r.unit_type,
+              atk_multiplier: Number(r.atk_multiplier),
+              def_multiplier: Number(r.def_multiplier),
+            }))
+            if (!cancelled) setCombatRules(parsed)
+          }
+        } else {
+          if (!cancelled) setCombatRules([])
         }
       } catch (err) {
         console.error('Erro ao carregar região:', err)
@@ -248,6 +308,9 @@ export default function RegionPage() {
       </div>
     )
   }
+
+  const combatByUnit = new Map<string, CombatRule>()
+  for (const r of combatRules) combatByUnit.set(r.unit_type, r)
 
   return (
     <div className="flex flex-col w-full pb-12 pt-68">
@@ -446,23 +509,67 @@ export default function RegionPage() {
           </div>
         </div>
 
-        {/* MODIFICADORES DE COMBATE */}
+        {/* MODIFICADORES DE COMBATE (dinâmicos por relevo) */}
         <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm overflow-hidden shadow-lg">
-          <div className="bg-[#101A2E] border-b border-[#1B2A44] px-3 py-1.5 flex items-center gap-2">
-            <Swords size={13} className="text-primary" />
-            <h2 className="text-white font-bold text-[11px] uppercase tracking-widest">Modificadores de Combate</h2>
+          <div className="bg-[#101A2E] border-b border-[#1B2A44] px-3 py-1.5 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Swords size={13} className="text-primary" />
+              <h2 className="text-white font-bold text-[11px] uppercase tracking-widest">
+                Modificadores de Combate{region.relief ? ` · ${region.relief}` : ''}
+              </h2>
+            </div>
+            <span className="text-[9px] font-mono text-white/40 uppercase tracking-wider">
+              Vale na região onde a batalha ocorre
+            </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5 p-3">
-            <CombatModifier icon={<Users size={15} />} label="Infantaria" value="-15%" isNegative />
-            <CombatModifier icon={<Shield size={15} />} label="Tanques" value="+20%" />
-            <CombatModifier icon={<Crosshair size={15} />} label="Artilharia" value="+5%" />
-            <CombatModifier icon={<Plane size={15} />} label="Aeronaves" value="+20%" />
-            <CombatModifier icon={<Plane size={15} className="rotate-45" />} label="Helicópteros" value="+10%" />
-            <CombatModifier icon={<Target size={15} />} label="Drones" value="+15%" />
-            <CombatModifier icon={<Rocket size={15} />} label="Mísseis" value="+5%" />
-            <CombatModifier icon={<Anchor size={15} />} label="Navios" value="-10%" isNegative />
-            <CombatModifier icon={<Anchor size={15} className="rotate-180" />} label="Submarinos" value="+5%" />
-            <CombatModifier icon={<Zap size={15} />} label="Ogivas" value="+50%" />
+
+          <div className="p-2">
+            {combatRules.length === 0 ? (
+              <p className="text-white/40 text-[10px] text-center py-3 font-mono uppercase">
+                Sem modificadores cadastrados para este terreno
+              </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-[1fr_56px_56px] gap-2 px-2 pb-1.5 border-b border-[#1B2A44] text-[9px] font-bold text-white/40 uppercase tracking-wider">
+                  <span>Unidade</span>
+                  <span className="text-right">Atq</span>
+                  <span className="text-right">Def</span>
+                </div>
+
+                <div className="flex flex-col">
+                  {COMBAT_UNITS.map(unit => {
+                    const rule = combatByUnit.get(unit.key)
+                    const atkPct = rule ? pctFromMult(rule.atk_multiplier) : 0
+                    const defPct = rule ? pctFromMult(rule.def_multiplier) : 0
+                    const hasRule = Boolean(rule)
+
+                    return (
+                      <div
+                        key={unit.key}
+                        className="grid grid-cols-[1fr_56px_56px] items-center gap-2 px-2 py-1.5 hover:bg-white/5 rounded-sm transition-colors border-b border-[#1B2A44] last:border-0"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-white/40 shrink-0">{unit.icon}</span>
+                          <span className="text-white font-bold text-[11px] truncate">{unit.label}</span>
+                        </div>
+                        <span className={`text-[11px] font-mono font-bold text-right ${
+                          !hasRule || atkPct === 0 ? 'text-white/40'
+                            : atkPct > 0 ? 'text-green-400' : 'text-red-400'
+                        }`}>
+                          {hasRule ? formatPct(atkPct) : '—'}
+                        </span>
+                        <span className={`text-[11px] font-mono font-bold text-right ${
+                          !hasRule || defPct === 0 ? 'text-white/40'
+                            : defPct > 0 ? 'text-green-400' : 'text-red-400'
+                        }`}>
+                          {hasRule ? formatPct(defPct) : '—'}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -497,16 +604,6 @@ export default function RegionPage() {
         </div>
 
       </div>
-    </div>
-  )
-}
-
-function CombatModifier({ icon, label, value, isNegative = false }: { icon: ReactNode; label: string; value: string; isNegative?: boolean }) {
-  return (
-    <div className="bg-[#101A2E] rounded-sm border border-[#1B2A44] p-2 flex flex-col items-center">
-      <span className="text-white/40 mb-1.5">{icon}</span>
-      <span className="text-[9px] font-bold text-white/50 uppercase mb-1 text-center truncate w-full tracking-wider">{label}</span>
-      <span className={`text-xs font-black font-mono ${isNegative ? 'text-red-400' : 'text-green-400'}`}>{value}</span>
     </div>
   )
 }

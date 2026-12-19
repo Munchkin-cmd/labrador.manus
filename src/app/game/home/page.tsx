@@ -41,7 +41,7 @@ export default function HomePage() {
   const { stats, loading: loadingWorld } = useWorldStats()
   const { myWars, loading: loadingWars } = useWar()
 
-  const { notifications, markRead, markAllRead, handleProposalAction, loading: loadingBriefing } = useBriefing()
+  const { notifications, markRead, markAllRead, handleProposalAction, loading: loadingBriefing, refetch: refetchBriefing } = useBriefing()
 
   const [showBriefingModal, setShowBriefingModal] = useState(false)
   const [processingId, setProcessingId] = useState<string | null>(null)
@@ -61,7 +61,8 @@ export default function HomePage() {
     setProcessingId(null)
 
     if (result.success) {
-      window.location.reload()
+      await refetchBriefing()
+      setShowBriefingModal(false)
     } else {
       alert(result.error || 'Erro ao processar proposta')
     }

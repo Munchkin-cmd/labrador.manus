@@ -40,6 +40,7 @@ export default function PaisPage() {
   const slug = params.slug as string
 
   const [loading, setLoading] = useState(true)
+  const [notFound, setNotFound] = useState(false)
   const [country, setCountry] = useState<any>(null)
   const [userProfile, setUserProfile] = useState<UserRow | null>(null)
   const [economy, setEconomy] = useState<EconomyRow | null>(null)
@@ -93,7 +94,7 @@ export default function PaisPage() {
   useEffect(() => {
     async function fetchCountry() {
       setLoading(true)
-      setError('')
+      setNotFound(false)
 
       if (user?.id && myCountry?.id) {
         await supabase.from('users').update({ last_login: new Date().toISOString() }).eq('user_id', user.id)
@@ -109,7 +110,7 @@ export default function PaisPage() {
       const { data: countryData, error: countryError } = await query.maybeSingle()
 
       if (countryError || !countryData) {
-        setError('País não encontrado')
+        setNotFound(true)
         setLoading(false)
         return
       }
@@ -313,7 +314,7 @@ export default function PaisPage() {
       </div>
     )
   }
-  if (error || !country) {
+  if (notFound || !country) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
         <h1 className="text-4xl font-bold text-white">404</h1>
@@ -665,7 +666,7 @@ export default function PaisPage() {
 
       </div>
 
-      {/* TOASTS (success / error) */}
+      {/* TOASTS */}
       {(success || error) && (
         <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] max-w-md w-[calc(100%-1rem)] pointer-events-none">
           {success && (

@@ -157,7 +157,6 @@ function FitData({ features }: { features: MapFeature[] }) {
   return null
 }
 
-// Extrai o ISO3 do slug do país (formato "country-XXX")
 function iso3FromSlug(slug: string | null): string | null {
   if (!slug) return null
   const tail = slug.split('-').pop()
@@ -179,7 +178,7 @@ export default function DynamicMap({
   const [search, setSearch] = useState('')
   const [selectedIso3, setSelectedIso3] = useState<string | null>(null)
 
-  // ─── ÍNDICES (fonte de verdade: regions) ────────────────
+  // ─── ÍNDICES ──────────────────────────────────────────────
   const countryById = useMemo(() => {
     const m = new Map<number, DynamicMapCountry>()
     for (const c of countries) m.set(c.id, c)
@@ -201,7 +200,6 @@ export default function DynamicMap({
     return m
   }, [countries])
 
-  // regions.iso3 → region (preferindo uma que tenha brasão)
   const regionByIso3 = useMemo(() => {
     const m = new Map<string, DynamicMapRegion>()
     for (const r of regions) {
@@ -217,7 +215,6 @@ export default function DynamicMap({
     return m
   }, [regions])
 
-  // country_id → region (para quando regions.iso3 estiver nulo)
   const regionByCountryId = useMemo(() => {
     const m = new Map<number, DynamicMapRegion>()
     for (const r of regions) {
@@ -227,7 +224,7 @@ export default function DynamicMap({
     return m
   }, [regions])
 
-  // ─── REFS para o click handler sempre ler dados frescos ─
+  // ─── REFS ─────────────────────────────────────────────────
   const dataRef = useRef({
     countryById,
     countryByIso3,
@@ -240,7 +237,7 @@ export default function DynamicMap({
     dataRef.current = { countryById, countryByIso3, countryByName, regionByIso3, regionByCountryId }
   }, [countryById, countryByIso3, countryByName, regionByIso3, regionByCountryId])
 
-  // ─── CARREGAR GEOJSON ────────────────────────────────────
+  // ─── GEOJSON ──────────────────────────────────────────────
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -326,30 +323,24 @@ export default function DynamicMap({
     return s
   }, [centralFeatures, filteredNamesNormalized, externalFilterActive])
 
-  // ─── LOOKUPS ──────────────────────────────────────────────
+  // ─── LOOKUP ───────────────────────────────────────────────
   const resolveCountryAndRegion = useCallback((properties: NormalizedProperties) => {
     const data = dataRef.current
     const iso3 = properties.iso3
 
-    // 1) Região por ISO3 (fonte de verdade)
     let region = iso3 ? data.regionByIso3.get(iso3) ?? null : null
-
-    // 2) País via region.country_id
     let country = region?.country_id != null
       ? data.countryById.get(region.country_id) ?? null
       : null
 
-    // 3) País via slug-iso3 (fallback)
     if (!country && iso3) {
       country = data.countryByIso3.get(iso3) ?? null
     }
 
-    // 4) País via nome (último fallback)
     if (!country) {
       country = data.countryByName.get(normalizeText(properties.mapName)) ?? null
     }
 
-    // 5) Região via country_id (se iso3 da region estava nulo)
     if (!region && country) {
       region = data.regionByCountryId.get(country.id) ?? null
     }
@@ -357,7 +348,7 @@ export default function DynamicMap({
     return { country, region }
   }, [])
 
-  // ─── CLICK HANDLER ────────────────────────────────────────
+  // ─── CLICK ────────────────────────────────────────────────
   const onEachFeature = useCallback((feature: MapFeature, layer: L.Layer) => {
     const properties = (feature.properties ?? {}) as NormalizedProperties
     const iso3 = properties.iso3
@@ -397,7 +388,6 @@ export default function DynamicMap({
     })
   }, [onRegionClick, resolveCountryAndRegion])
 
-  // ─── COR DO PAÍS ─────────────────────────────────────────
   const findCountryForStyle = useCallback((p: NormalizedProperties): DynamicMapCountry | null => {
     const { country } = resolveCountryAndRegion(p)
     return country
@@ -419,8 +409,11 @@ export default function DynamicMap({
     )
   }
 
-  // Chave do GeoJSON muda quando as cores mudam → força reestilo
+  // ─── ASSINATURAS PARA FORÇAR REESTILO ────────────────────
   const colorSignature = countries.map((c) => c.color ?? '').join('')
+  const ownershipSignature = regions
+    .map((r) => `${r.iso3 ?? ''}:${r.country_id ?? ''}`)
+    .join('|')
 
   return (
     <div className="relative h-full w-full bg-[#0b4f71]">
@@ -463,7 +456,7 @@ export default function DynamicMap({
         style={{ height: '100%', width: '100%', background: '#0b4f71' }}
       >
         <GeoJSON
-          key={`map-${mapData.features.length}-${colorSignature}`}
+          key={`map-${mapData.features.length}-${colorSignature}-${ownershipSignature}`}
           data={mapData}
           onEachFeature={onEachFeature}
           style={(feature) => {
