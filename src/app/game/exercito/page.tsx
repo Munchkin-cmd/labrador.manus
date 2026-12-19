@@ -8,7 +8,7 @@ import {
   Shield, Swords, Plane, Ship, Target, Bomb, Users, Zap,
   CheckCircle2, XCircle, Minus, Plus, Loader2, Cpu,
   Banknote, Coins, Pickaxe, Droplet, Hammer, Radiation,
-  Wheat, Droplets, type LucideIcon,
+  Wheat, Droplets, MapPin, type LucideIcon,
 } from 'lucide-react'
 
 interface Military {
@@ -29,6 +29,12 @@ interface Military {
 
 interface Building {
   building_type: string
+  region_id: string
+}
+
+interface RegionOption {
+  id: string
+  name: string | null
 }
 
 interface EquipmentCatalog {
@@ -47,11 +53,6 @@ interface EquipmentCatalog {
   cost_food: number | null
   cost_water: number | null
   maint_money: number
-}
-
-interface RegionOption {
-  id: string
-  name: string | null
 }
 
 interface RpcResult {
@@ -105,15 +106,15 @@ export default function ArmyPage() {
 
   const [military, setMilitary] = useState<Military | null>(null)
   const [buildings, setBuildings] = useState<Building[]>([])
+  const [regions, setRegions] = useState<RegionOption[]>([])
   const [catalog, setCatalog] = useState<EquipmentCatalog[]>([])
   const [bannerUrl, setBannerUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [regions, setRegions] = useState<RegionOption[]>([])
-  const [selectedRegionId, setSelectedRegionId] = useState('')
 
   const [isProcessing, setIsProcessing] = useState<string | null>(null)
   const [upgradingTech, setUpgradingTech] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Record<string, string | number>>({})
+  const [selectedRegions, setSelectedRegions] = useState<Record<string, string>>({})
   const [feedback, setFeedback] = useState<FeedbackState>(null)
 
   const fetchData = useCallback(async () => {
@@ -121,25 +122,20 @@ export default function ArmyPage() {
 
     const [milRes, bldRes, catRes, countryRes, regRes] = await Promise.all([
       supabase.from('military').select('*').eq('country_id', country.id).maybeSingle(),
-      supabase.from('buildings').select('building_type').eq('country_id', country.id).eq('is_built', true),
+      supabase
+        .from('buildings')
+        .select('building_type, region_id')
+        .eq('country_id', country.id)
+        .eq('is_built', true),
       supabase.from('equipment_catalog').select('*'),
       supabase.from('countries').select('military_banner_url').eq('id', country.id).single(),
-      supabase
-        .from('regions')
-        .select('id, name')
-        .eq('country_id', country.id)
-        .order('population', { ascending: false }),
+      supabase.from('regions').select('id, name').eq('country_id', country.id).order('name'),
     ])
-
-    const regionList: RegionOption[] = (regRes.data as RegionOption[] | null) ?? []
-    setRegions(regionList)
-    setSelectedRegionId((prev) =>
-      regionList.some((r) => r.id === prev) ? prev : (regionList[0]?.id ?? ''),
-    )
 
     setMilitary((milRes.data as Military | null) ?? null)
     setBuildings((bldRes.data as Building[] | null) ?? [])
     setCatalog((catRes.data as EquipmentCatalog[] | null) ?? [])
+    setRegions((regRes.data as RegionOption[] | null) ?? [])
 
     if (countryRes.data?.military_banner_url) {
       setBannerUrl(countryRes.data.military_banner_url)
@@ -152,7 +148,27 @@ export default function ArmyPage() {
     void fetchData()
   }, [fetchData])
 
-  const builtTypes = new Set(buildings.map((b) => b.building_type.trim().toLowerCase()))
+  // Se o país tiver regiões e nenhuma foi selecionada ainda, default = primeira
+  useEffect(() => {
+    if (regions.length === 0) return
+    setSelectedRegions((prev) => {
+      if (Object.keys(prev).length > 0) return prev
+      const firstRegionId = regions[0].id
+      const next: Record<string, string> = {}
+      for (const unit of MILITARY_UNITS) next[unit.key] = firstRegionId
+      return next
+    })
+  }, [regions])
+
+  const builtTypesByRegion = (regionId: string): Set<string> => {
+    const s = new Set<string>()
+    for (const b of buildings) {
+      if (b.region_id === regionId) {
+        s.add(b.building_type.trim().toLowerCase())
+      }
+    }
+    return s
+  }
 
   const handleUpgradeTech = async (unitKey: string) => {
     if (!country?.id) return
@@ -176,8 +192,9 @@ export default function ArmyPage() {
 
   async function handleHire(unitKey: string) {
     if (!country?.id) return
-    if (!selectedRegionId) {
-      setFeedback({ type: 'error', msg: 'Nenhuma região disponível para produzir.' })
+    const regionId = selectedRegions[unitKey] || regions[0]?.id
+    if (!regionId) {
+      setFeedback({ type: 'error', msg: 'Selecione uma região para produzir.' })
       return
     }
     const qty = Number(quantities[unitKey]) || 1
@@ -186,9 +203,9 @@ export default function ArmyPage() {
 
     const { data, error } = await supabase.rpc('produce_equipment', {
       p_country_id: country.id,
-      p_region_id: selectedRegionId,
       p_unit_type: unitKey,
       p_quantity: qty,
+      p_region_id: regionId,
     })
 
     const result = data as unknown as RpcResult
@@ -236,6 +253,7 @@ export default function ArmyPage() {
   }
 
   const techLevels = military?.tech_levels ?? {}
+  const hasRegions = regions.length > 0
 
   return (
     <div className="flex flex-col w-full pb-12 pt-68">
@@ -263,6 +281,14 @@ export default function ArmyPage() {
           </div>
         </div>
 
+        {/* AVISO: país congelado sem regiões */}
+        {!hasRegions && (
+          <div className="flex items-start gap-2 rounded-sm border border-red-500/20 bg-red-500/10 px-2.5 py-2 text-[11px] text-red-400">
+            <XCircle size={14} className="shrink-0 mt-0.5" />
+            <span>País congelado: você não possui regiões para produzir unidades militares.</span>
+          </div>
+        )}
+
         {/* FEEDBACK */}
         {feedback && (
           <div
@@ -279,26 +305,6 @@ export default function ArmyPage() {
           </div>
         )}
 
-        {/* REGIÃO DE PRODUÇÃO (só aparece com mais de uma região) */}
-        {regions.length > 1 && (
-          <div className="flex items-center gap-2 rounded-sm border border-[#1B2A44] bg-[#0B1220] px-2.5 py-2">
-            <span className="text-[10px] font-bold text-white/60 uppercase tracking-widest font-mono shrink-0">
-              Produzir em
-            </span>
-            <select
-              value={selectedRegionId}
-              onChange={(e) => setSelectedRegionId(e.target.value)}
-              className="flex-1 min-w-0 bg-[#101A2E] border border-[#1B2A44] rounded-sm px-2 py-1 text-[11px] font-mono text-white focus:outline-none focus:border-primary"
-            >
-              {regions.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name ?? 'Região sem nome'}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
         {/* GRID */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
           {MILITARY_UNITS.map((unit) => {
@@ -311,8 +317,14 @@ export default function ArmyPage() {
               .map((s) => s.trim().toLowerCase())
               .filter(Boolean)
 
+            const selectedRegion = selectedRegions[unit.key] || regions[0]?.id || ''
+
+            // Se tem regiões, checa na região selecionada. Se não tem regiões, fica bloqueado.
+            const builtTypes = selectedRegion ? builtTypesByRegion(selectedRegion) : new Set<string>()
             const isUnlocked =
-              requiredBuildings.length === 0 || requiredBuildings.every((req) => builtTypes.has(req))
+              hasRegions &&
+              (requiredBuildings.length === 0 ||
+                requiredBuildings.every((req) => builtTypes.has(req)))
 
             const owned = getOwnedUnitCount(military, unit.key)
             const processing = isProcessing === unit.key
@@ -412,10 +424,30 @@ export default function ArmyPage() {
                     </div>
                   )}
 
+                  {/* SELETOR DE REGIÃO */}
+                  {hasRegions && (
+                    <div className="flex items-center gap-1.5">
+                      <MapPin size={11} className="text-primary shrink-0" />
+                      <select
+                        value={selectedRegion}
+                        onChange={(e) => setSelectedRegions((prev) => ({ ...prev, [unit.key]: e.target.value }))}
+                        className="flex-1 bg-[#101A2E] border border-[#1B2A44] rounded-sm px-1.5 py-1 text-[10px] font-mono text-white focus:outline-none focus:border-primary"
+                      >
+                        {regions.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name || 'Região sem nome'}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
                   {/* REQUISITOS */}
                   {!isUnlocked && (
                     <div className="text-[9px] text-red-400 font-mono bg-red-500/10 p-2 rounded-sm border border-red-500/20 uppercase tracking-wider">
-                      Requer: {requiredBuildings.join(', ')}
+                      {!hasRegions
+                        ? 'Requer uma região'
+                        : `Requer nesta região: ${requiredBuildings.join(', ')}`}
                     </div>
                   )}
 
@@ -450,7 +482,7 @@ export default function ArmyPage() {
 
                         <button
                           onClick={() => void handleHire(unit.key)}
-                          disabled={processing}
+                          disabled={processing || !selectedRegion}
                           className="w-8 h-8 shrink-0 bg-green-600 hover:bg-green-500 disabled:opacity-30 text-white rounded-sm flex items-center justify-center transition-colors shadow-md"
                           title="Contratar tropas"
                         >

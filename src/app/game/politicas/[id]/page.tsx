@@ -6,7 +6,8 @@ import { supabase } from '@/lib/supabase/client'
 import type { Database } from '@/lib/database'
 import {
   ArrowLeft, FileText, CheckCircle2, Image as ImageIcon,
-  Building2, Users, Scale, Coins, Globe
+  Building2, Users, Scale, Coins, Globe,
+  type LucideIcon,
 } from 'lucide-react'
 
 type CountryRow = Database['public']['Tables']['countries']['Row']
@@ -19,7 +20,7 @@ type CategoryDef = {
   label: string
   description: string
   aliases: string[]
-  Icon: React.ComponentType<{ size?: number; className?: string }>
+  Icon: LucideIcon
 }
 
 const CATEGORIES: CategoryDef[] = [
@@ -118,7 +119,6 @@ export default function CountryPoliticaPage() {
 
         let cData: CountryInfo | null = null
 
-        // 1) Por ID numérico
         if (isNumeric) {
           const res = await supabase
             .from('countries')
@@ -128,7 +128,6 @@ export default function CountryPoliticaPage() {
           cData = res.data
         }
 
-        // 2) Por slug
         if (!cData) {
           const res = await supabase
             .from('countries')
@@ -138,7 +137,6 @@ export default function CountryPoliticaPage() {
           cData = res.data
         }
 
-        // 3) Por nome
         if (!cData) {
           const res = await supabase
             .from('countries')
@@ -244,13 +242,13 @@ export default function CountryPoliticaPage() {
           </div>
         </div>
 
-        {/* 5 CATEGORIAS + OUTRAS (sem botão de criar) */}
+        {/* 5 CATEGORIAS + OUTRAS */}
         {countryData && [...CATEGORIES, {
           key: 'outras',
           label: 'Outras',
           description: 'Políticas que não se encaixam nas categorias principais.',
           aliases: [],
-          Icon: FileText,
+          Icon: FileText as LucideIcon,
         }].map((cat) => {
           const items = grouped.get(cat.key) ?? []
           if (cat.key === 'outras' && items.length === 0) return null
