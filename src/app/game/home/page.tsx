@@ -92,8 +92,8 @@ export default function HomePage() {
     )
   }
 
-  const bannerUrl = profile?.banner_urls?.[0] || 'https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?q=80&w=2000&auto=format&fit=crop'
-  const leaderUrl = profile?.leader_url
+const bannerUrl = profile?.flag_url || 'https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?q=80&w=2000&auto=format&fit=crop'
+ const leaderUrl = profile?.leader_url
 
   const NotificationCard = ({ n, isCompact = false }: { n: any, isCompact?: boolean }) => {
     const cfg = TYPE_CONFIG[n.type] ?? TYPE_CONFIG.system
