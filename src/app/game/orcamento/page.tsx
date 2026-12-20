@@ -98,40 +98,6 @@ export default function OrcamentoPage() {
           </div>
         </div>
 
-        {/* MÉTRICAS PRINCIPAIS */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <MetricCard
-            label="IDH"
-            value={idh.toFixed(3)}
-            valueColor="text-primary"
-            icon={<TrendingUp size={14} />}
-            iconBg="bg-primary/10 text-primary border-primary/20"
-          />
-          <MetricCard
-            label="População"
-            value={formatNumber(Number(economyRpc.total_population) || 0)}
-            valueColor="text-purple-400"
-            icon={<Users size={14} />}
-            iconBg="bg-purple-500/10 text-purple-400 border-purple-500/20"
-          />
-          <MetricCard
-            label="Cresc. Populacional"
-            value={`+${popGrowth.toFixed(1)}%`}
-            valueColor="text-green-400"
-            icon={<UserPlus size={14} />}
-            iconBg="bg-green-500/10 text-green-400 border-green-500/20"
-          />
-          <MetricCard
-            label="Inflação do Ciclo"
-            value={`${inflation.toFixed(1)}%`}
-            valueColor={inflation > 10 ? 'text-red-400' : 'text-yellow-400'}
-            icon={<AlertTriangle size={14} />}
-            iconBg={inflation > 10
-              ? 'bg-red-500/10 text-red-400 border-red-500/20'
-              : 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'}
-          />
-        </div>
-
         {/* RECEITAS BRUTAS */}
         <Section title="Receitas Brutas">
           <TableRow label={`Imposto de Renda (${incomeRate}%)`} value={Number(economyRpc.income_tax) || 0} icon={<Users size={13} />} />

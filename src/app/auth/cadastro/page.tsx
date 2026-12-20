@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo, type ReactNode } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from 'react'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
@@ -18,6 +18,7 @@ import {
   MapPin,
   Crown,
   AlertTriangle,
+  Building2,
 } from 'lucide-react'
 
 const DynamicMap = dynamic(() => import('@/components/DynamicMap'), {
@@ -55,6 +56,7 @@ type CountryRow = {
   language: string | null
   religion: string | null
   state_structure: string | null
+  regime: string | null
   slug: string | null
   color: string | null
 }
@@ -69,6 +71,11 @@ type RegionRow = {
   population: number | null
 }
 
+type BuildingRow = {
+  region_id: string | null
+  quantity: number | null
+}
+
 type CountryData = {
   id: number
   name: string
@@ -79,10 +86,12 @@ type CountryData = {
   language: string | null
   religion: string | null
   state_structure: string | null
+  regime: string | null
   slug: string | null
   color: string | null
   economy: EconomyData | null
   regions: RegionData[]
+  buildings: number
 }
 
 type StatBoxProps = {
@@ -140,21 +149,28 @@ export default function CadastroPage() {
   const [loadingCountries, setLoadingCountries] = useState(true)
   const [mapRegions, setMapRegions] = useState<MapRegionRow[]>([])
 
+  // ref sempre atualizada de countries — usada no handleMapClick para evitar closure stale
+  const countriesRef = useRef<CountryData[]>([])
+  useEffect(() => {
+    countriesRef.current = countries
+  }, [countries])
+
   useEffect(() => {
     let mounted = true
 
     async function fetchCountries() {
       setLoadingCountries(true)
 
-      const [countriesResult, economyResult, regionsResult] = await Promise.all([
+      const [countriesResult, economyResult, regionsResult, buildingsResult] = await Promise.all([
         supabase
           .from('countries')
           .select(
-            'id, name, is_active, flag_emoji, flag_url, capital, language, religion, state_structure, slug, color',
+            'id, name, is_active, flag_emoji, flag_url, capital, language, religion, state_structure, regime, slug, color',
           )
           .order('name', { ascending: true }),
         supabase.from('economy').select('country_id, money'),
         fetchAllRegions(),
+        supabase.from('buildings').select('region_id, quantity'),
       ])
 
       if (!mounted) return
@@ -174,27 +190,47 @@ export default function CadastroPage() {
         console.error('Erro ao buscar regiões:', regionsResult.error)
       }
 
+      if (buildingsResult.error) {
+        console.error('Erro ao buscar edifícios:', buildingsResult.error)
+      }
+
       const countryRows: CountryRow[] = countriesResult.data ?? []
       const economyRows: EconomyRow[] = economyResult.data ?? []
       const allRegions = regionsResult.data ?? []
+      const buildingRows: BuildingRow[] = buildingsResult.data ?? []
       const regionRows: RegionRow[] = allRegions
 
       const economyByCountry = new Map<number, EconomyData>()
       for (const economy of economyRows) {
         if (economy.country_id === null) continue
-
-        economyByCountry.set(economy.country_id, {
-          money: economy.money,
-        })
+        economyByCountry.set(economy.country_id, { money: economy.money })
       }
 
       const regionsByCountry = new Map<number, RegionData[]>()
       for (const region of regionRows) {
         if (region.country_id === null) continue
-
         const existingRegions = regionsByCountry.get(region.country_id) ?? []
         existingRegions.push({ population: region.population })
         regionsByCountry.set(region.country_id, existingRegions)
+      }
+
+      // region_id → country_id (para agregar buildings por país)
+      const regionCountryMap = new Map<string, number>()
+      for (const r of allRegions) {
+        if (r.country_id != null) regionCountryMap.set(r.id, r.country_id)
+      }
+
+      const buildingsByRegion = new Map<string, number>()
+      for (const b of buildingRows) {
+        if (!b.region_id) continue
+        buildingsByRegion.set(b.region_id, (buildingsByRegion.get(b.region_id) ?? 0) + (b.quantity ?? 1))
+      }
+
+      const buildingsByCountry = new Map<number, number>()
+      for (const [regionId, qty] of buildingsByRegion) {
+        const countryId = regionCountryMap.get(regionId)
+        if (countryId == null) continue
+        buildingsByCountry.set(countryId, (buildingsByCountry.get(countryId) ?? 0) + qty)
       }
 
       const mappedCountries: CountryData[] = countryRows.map((country) => ({
@@ -207,10 +243,12 @@ export default function CadastroPage() {
         language: country.language,
         religion: country.religion,
         state_structure: country.state_structure,
+        regime: country.regime,
         slug: country.slug,
         color: country.color,
         economy: economyByCountry.get(country.id) ?? null,
         regions: regionsByCountry.get(country.id) ?? [],
+        buildings: buildingsByCountry.get(country.id) ?? 0,
       }))
 
       setCountries(mappedCountries)
@@ -236,19 +274,25 @@ export default function CadastroPage() {
     [countries],
   )
 
-  function handleMapClick(
-    _regionName: string,
-    countryName: string,
-    _coatOfArmsUrl?: string | null,
-    _regionId?: string | null,
-    selection?: MapSelection,
-  ) {
-    const found =
-      countries.find((country) => country.id === selection?.countryId) ??
-      countries.find((country) => country.name === countryName)
+  // ✅ estável (useCallback sem deps) e lê countries via ref — evita closure stale
+  // quando o GeoJSON do mapa carrega antes do fetchCountries terminar.
+  const handleMapClick = useCallback(
+    (
+      _regionName: string,
+      countryName: string,
+      _coatOfArmsUrl?: string | null,
+      _regionId?: string | null,
+      selection?: MapSelection,
+    ) => {
+      const current = countriesRef.current
+      const found =
+        current.find((country) => country.id === selection?.countryId) ??
+        current.find((country) => country.name === countryName)
 
-    if (found) setSelectedCountry(found)
-  }
+      if (found) setSelectedCountry(found)
+    },
+    [],
+  )
 
   async function handleRegister() {
     if (!selectedCountry) {
@@ -317,6 +361,8 @@ export default function CadastroPage() {
     ) ?? 0
 
   const selectedCountryRegions = selectedCountry?.regions.length ?? 0
+  const selectedCountryBuildings = selectedCountry?.buildings ?? 0
+  const selectedCountryHabitantes = selectedCountryPop + selectedCountryBuildings
 
   return (
     <div className="flex min-h-screen flex-col bg-[#0a0f18] px-3 py-5 sm:px-6 lg:px-8 xl:px-10">
@@ -509,8 +555,8 @@ export default function CadastroPage() {
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                       <StatBox
                         icon={<Users size={14} />}
-                        label="População"
-                        value={formatNumber(selectedCountryPop)}
+                        label="Habitantes"
+                        value={formatNumber(selectedCountryHabitantes)}
                       />
                       <StatBox
                         icon={<Globe size={14} />}
@@ -524,18 +570,18 @@ export default function CadastroPage() {
                       />
                       <StatBox
                         icon={<MapPin size={14} />}
-                        label="Idioma"
-                        value={selectedCountry.language || 'N/A'}
-                      />
-                      <StatBox
-                        icon={<Shield size={14} />}
-                        label="Sistema"
-                        value={selectedCountry.state_structure || 'N/A'}
-                      />
-                      <StatBox
-                        icon={<MapPin size={14} />}
                         label="Capital"
                         value={selectedCountry.capital || 'N/A'}
+                      />
+                      <StatBox
+                        icon={<Crown size={14} />}
+                        label="Regime"
+                        value={selectedCountry.regime || 'N/A'}
+                      />
+                      <StatBox
+                        icon={<Building2 size={14} />}
+                        label="Edifícios"
+                        value={selectedCountryBuildings}
                       />
                     </div>
                   </div>

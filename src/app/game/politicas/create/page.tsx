@@ -1,12 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/store/authStore'
 import { supabase } from '@/lib/supabase/client'
 import {
   ArrowLeft, Image as ImageIcon, Check, Loader2, AlertTriangle,
-  Building2, Users, Scale, Coins, Globe, FileText
+  Building2, Users, Scale, Coins, Globe, FileText, Upload, X
 } from 'lucide-react'
 
 const IDEOLOGY_AXES = [
@@ -32,6 +32,9 @@ const POLICY_CATEGORIES = [
   { key: 'internacional', label: 'Internacional', Icon: Globe },
 ]
 
+const POLICY_IMAGE_BUCKET = 'media'
+const MAX_IMAGE_MB = 5
+
 type CreatePolicyResult = { success: boolean; error?: string; policy_id?: string }
 
 export default function CreatePolicyPage() {
@@ -41,10 +44,13 @@ export default function CreatePolicyPage() {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [imageUrl, setImageUrl] = useState('')
+  const [uploading, setUploading] = useState(false)
   const [category, setCategory] = useState('')
   const [selectedEffects, setSelectedEffects] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const toggleAxis = (key: string) => {
     setSelectedEffects(prev => {
@@ -57,6 +63,49 @@ export default function CreatePolicyPage() {
 
   const handleValueChange = (key: string, val: number) => {
     setSelectedEffects(prev => ({ ...prev, [key]: val }))
+  }
+
+  async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    if (!file.type.startsWith('image/')) {
+      setError('Selecione um arquivo de imagem.')
+      return
+    }
+    if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
+      setError(`Imagem muito grande. Máx ${MAX_IMAGE_MB}MB.`)
+      return
+    }
+
+    setUploading(true)
+    setError('')
+
+    try {
+      const fileExt = file.name.split('.').pop() || 'jpg'
+      const fileName = `policy_${country?.id ?? 'unknown'}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${fileExt}`
+      const filePath = fileName
+
+      const { error: uploadError } = await supabase.storage
+        .from(POLICY_IMAGE_BUCKET)
+        .upload(filePath, file, { cacheControl: '3600', upsert: true })
+
+      if (uploadError) throw uploadError
+
+      const { data: urlData } = supabase.storage
+        .from(POLICY_IMAGE_BUCKET)
+        .getPublicUrl(filePath)
+
+      if (!urlData?.publicUrl) throw new Error('Erro ao obter URL pública.')
+
+      setImageUrl(urlData.publicUrl)
+    } catch (err) {
+      console.error('Erro no upload:', err)
+      setError(err instanceof Error ? err.message : 'Erro ao enviar imagem.')
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
   }
 
   const handleSubmit = async () => {
@@ -104,7 +153,7 @@ export default function CreatePolicyPage() {
     <div className="flex flex-col w-full pb-12 pt-68">
       <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
 
-        {/* HEADER PADRONIZADO (estilo ONU · ASSEMBLEIA GERAL) */}
+        {/* HEADER PADRONIZADO */}
         <div className="flex items-center gap-2 pl-0.5 mb-1">
           <button
             onClick={() => router.back()}
@@ -129,29 +178,70 @@ export default function CreatePolicyPage() {
 
         <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm p-3 shadow-lg flex flex-col gap-3">
 
+          {/* UPLOAD DE IMAGEM */}
           <div>
             <label className="text-[10px] text-white/50 uppercase font-mono mb-1.5 block tracking-widest">
-              Imagem de Capa (URL)
+              Imagem de Capa
             </label>
-            <div className="w-full h-40 rounded-sm border-2 border-dashed border-white/20 bg-black/30 flex flex-col items-center justify-center relative overflow-hidden">
-              {imageUrl ? (
-                <img src={imageUrl} alt="Preview" className="w-full h-full object-cover" />
-              ) : (
-                <div className="flex flex-col items-center text-white/40">
-                  <ImageIcon size={28} className="mb-1.5" />
-                  <span className="text-[10px] font-mono uppercase tracking-widest">Cole a URL abaixo</span>
-                </div>
-              )}
-            </div>
+
             <input
-              type="text"
-              placeholder="https://..."
-              value={imageUrl}
-              onChange={e => setImageUrl(e.target.value)}
-              className="w-full bg-[#101A2E] border border-[#1B2A44] rounded-sm p-2 text-white text-[11px] mt-1.5 focus:border-primary focus:outline-none font-mono"
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleFileUpload}
             />
+
+            {imageUrl ? (
+              <div className="relative w-full h-40 rounded-sm border border-[#1B2A44] overflow-hidden bg-black/30">
+                <img src={imageUrl} alt="Preview" className="w-full h-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setImageUrl('')}
+                  className="absolute top-1.5 right-1.5 bg-black/70 hover:bg-red-600 text-white p-1 rounded-sm transition-colors"
+                  aria-label="Remover imagem"
+                >
+                  <X size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                  className="absolute bottom-1.5 right-1.5 bg-black/70 hover:bg-primary text-white px-2 py-1 rounded-sm transition-colors text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 disabled:opacity-50"
+                >
+                  <Upload size={11} /> Trocar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+                className="w-full h-40 rounded-sm border-2 border-dashed border-white/20 bg-black/30 flex flex-col items-center justify-center hover:border-primary/50 hover:bg-primary/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {uploading ? (
+                  <>
+                    <Loader2 size={26} className="text-primary animate-spin mb-1.5" />
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-white/60">
+                      Enviando imagem...
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Upload size={26} className="text-white/40 mb-1.5" />
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-white/50">
+                      Clique para escolher uma imagem
+                    </span>
+                    <span className="text-[9px] font-mono text-white/30 mt-1">
+                      PNG, JPG, WEBP · Máx {MAX_IMAGE_MB}MB
+                    </span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
 
+          {/* CATEGORIA */}
           <div>
             <div className="flex items-center gap-2 mb-1.5">
               <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
@@ -181,6 +271,7 @@ export default function CreatePolicyPage() {
             </div>
           </div>
 
+          {/* TÍTULO */}
           <div>
             <label className="text-[10px] text-white/50 uppercase font-mono mb-1.5 block tracking-widest">
               Título da Política
@@ -194,6 +285,7 @@ export default function CreatePolicyPage() {
             />
           </div>
 
+          {/* DESCRIÇÃO */}
           <div>
             <label className="text-[10px] text-white/50 uppercase font-mono mb-1.5 block tracking-widest">
               Descrição
@@ -206,6 +298,7 @@ export default function CreatePolicyPage() {
             />
           </div>
 
+          {/* EIXOS IDEOLÓGICOS */}
           <div className="border-t border-[#1B2A44] pt-3">
             <div className="flex items-center gap-2 mb-2">
               <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
@@ -266,6 +359,7 @@ export default function CreatePolicyPage() {
             </div>
           </div>
 
+          {/* CUSTO */}
           <div className="bg-yellow-500/10 border border-yellow-500/30 p-2.5 rounded-sm flex items-center justify-between">
             <span className="text-[10px] font-mono text-yellow-400 uppercase tracking-wider">
               Custo de Criação
@@ -275,9 +369,10 @@ export default function CreatePolicyPage() {
             </span>
           </div>
 
+          {/* SUBMIT */}
           <button
             onClick={handleSubmit}
-            disabled={loading}
+            disabled={loading || uploading}
             className="w-full bg-primary hover:bg-primary-dark disabled:opacity-50 text-[#05202E] font-black py-2.5 rounded-sm transition-colors flex items-center justify-center gap-2 text-[11px] uppercase tracking-wider"
           >
             {loading ? (

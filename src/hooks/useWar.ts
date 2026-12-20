@@ -82,6 +82,9 @@ type AttackItem = {
 
 type UnknownRecord = Record<string, unknown>
 
+const AUTO_FINALIZE_HOURS = 12
+const AUTO_FINALIZE_CHECK_MS = 5 * 60 * 1000 // 5 min
+
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === 'object' && value !== null
 }
@@ -90,7 +93,6 @@ function readString(value: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
-// ✅ CORRIGIDO: null, undefined, '' e boolean NÃO viram 0
 function readNumber(value: unknown): number | null {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : null
@@ -248,6 +250,39 @@ function parseAttackResult(value: unknown): RpcAttackResult {
   return result
 }
 
+/**
+ * Verifica guerras em `awaiting_resolution` há mais de 12h e finaliza automaticamente:
+ * - winner_side === 'attacker' → finalize_war_annex
+ * - winner_side === 'defender' → finalize_war_indemnity
+ *
+ * Roda uma vez por chamada. O `useWar` chama isso periodicamente enquanto montado.
+ */
+async function autoFinalizeStaleWars(): Promise<void> {
+  const cutoff = new Date(Date.now() - AUTO_FINALIZE_HOURS * 60 * 60 * 1000).toISOString()
+
+  // Pega guerras em awaiting_resolution cujo started_at é anterior ao cutoff.
+  // (ends_at costuma ser o fim do período de votação; usamos started_at + 12h como
+  //  proxy conservador — se a guerra começou há mais de 12h e ainda está em awaiting, finaliza.)
+  const { data, error } = await supabase
+    .from('wars')
+    .select('id, winner_side, started_at')
+    .eq('status', 'awaiting_resolution')
+    .lt('started_at', cutoff)
+    .limit(50)
+
+  if (error || !Array.isArray(data) || data.length === 0) return
+
+  for (const row of data as { id: string; winner_side: string | null; started_at: string | null }[]) {
+    if (row.winner_side === 'attacker') {
+      const { error: rpcErr } = await supabase.rpc('finalize_war_annex', { p_war_id: row.id })
+      if (rpcErr) console.error('[useWar] auto-finalize annex falhou:', row.id, rpcErr.message)
+    } else if (row.winner_side === 'defender') {
+      const { error: rpcErr } = await supabase.rpc('finalize_war_indemnity', { p_war_id: row.id })
+      if (rpcErr) console.error('[useWar] auto-finalize indemnity falhou:', row.id, rpcErr.message)
+    }
+  }
+}
+
 export function useWar() {
   const { country } = useAuthStore()
   const [myWars, setMyWars] = useState<War[]>([])
@@ -279,6 +314,9 @@ export function useWar() {
     setError(null)
 
     try {
+      // Antes de buscar, tenta finalizar guerras presas há >12h (best effort).
+      await autoFinalizeStaleWars()
+
       const selectQuery = `
         *,
         attacker:countries!wars_attacker_id_fkey(id, name, flag_emoji, flag_url),
@@ -329,7 +367,7 @@ export function useWar() {
       )
 
       setMyWars(myWarsFiltered)
-      setWorldWars(activeWars.filter((war) => war.status === 'active').slice(0, 20))
+      setWorldWars(activeWars.slice(0, 20))
       setEndedWars(endedWarsData)
       setMilitary(militaryResponse.data ?? null)
       setCombatXP(combatResponse.data ?? null)
@@ -364,6 +402,15 @@ export function useWar() {
       window.clearInterval(interval)
       window.removeEventListener('focus', onFocus)
     }
+  }, [country?.id, fetchAll])
+
+  // ✅ Auto-finalize periódico (a cada 5 min), independente do fetchAll
+  useEffect(() => {
+    if (!country?.id) return
+    const interval = window.setInterval(() => {
+      void autoFinalizeStaleWars().then(() => fetchAll(true, true))
+    }, AUTO_FINALIZE_CHECK_MS)
+    return () => window.clearInterval(interval)
   }, [country?.id, fetchAll])
 
   async function declareWar(

@@ -180,10 +180,35 @@ export default function WarPage() {
     setResolving(false)
   }
 
+  const renderWarCard = (war: War) => (
+    <WarCard
+      key={war.id}
+      war={war}
+      myCountryId={Number(myCountry?.id ?? 0)}
+      defenderCoatUrl={
+        regionCoats[war.defender_region_id] ??
+        war.defender_region?.coat_of_arms_source_url ??
+        null
+      }
+      contributions={contributions[war.id]}
+      onAttack={() => setAttackWar(war)}
+      onProposePeace={() => void handleProposePeace(war.id)}
+      onAcceptPeace={() => void handleAcceptPeace(war.id)}
+      onRejectPeace={() => void handleRejectPeace(war.id)}
+      onLeaveWar={() => void handleLeaveWar(war.id)}
+      onResolveWar={() => setWinnerWar(war)}
+      peaceLoading={peaceLoading === war.id}
+    />
+  )
+
+  const myWarsIds = new Set(myWars.map(w => w.id))
+  const otherWorldWars = worldWars.filter(w => !myWarsIds.has(w.id))
+
   return (
     <div className="flex flex-col w-full pb-12 pt-68">
       <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
 
+        {/* CABEÇALHO */}
         <div className="flex flex-col">
           <div className="flex items-center gap-1.5 mb-1 pl-0.5 w-full mt-0.5">
             <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
@@ -209,43 +234,40 @@ export default function WarPage() {
           </div>
         )}
 
+        {/* SUAS GUERRAS (inclui awaiting_resolution onde você é vencedor) */}
+        {myWars.length > 0 && (
+          <div className="flex flex-col">
+            <div className="flex items-center gap-1.5 mb-1 pl-0.5 w-full mt-0.5">
+              <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
+              <div className="text-[11px] font-bold text-white uppercase tracking-widest flex-1">
+                SUAS GUERRAS ({myWars.length})
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              {myWars.map(renderWarCard)}
+            </div>
+          </div>
+        )}
+
+        {/* GUERRAS NO MUNDO (excluindo as suas para não duplicar) */}
         <div className="flex flex-col">
           <div className="flex items-center gap-1.5 mb-1 pl-0.5 w-full mt-0.5">
             <div className="w-1 h-3.5 bg-primary rounded-sm shadow-[0_0_8px_rgba(56,189,248,0.6)] shrink-0" />
             <div className="text-[11px] font-bold text-white uppercase tracking-widest flex-1">
-              GUERRAS NO MUNDO ({worldWars.length})
+              GUERRAS NO MUNDO ({otherWorldWars.length})
             </div>
           </div>
 
-          {worldWars.length === 0 ? (
+          {otherWorldWars.length === 0 ? (
             <div className="rounded-sm border border-[#1B2A44] bg-[#0B1220] p-6 text-center shadow-lg">
               <Shield size={40} className="mx-auto mb-2 text-white/20" />
               <p className="text-xs font-mono uppercase tracking-widest text-white/40">
-                Nenhuma guerra ativa no momento.
+                Nenhuma outra guerra ativa no momento.
               </p>
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {worldWars.map((war) => (
-                <WarCard
-                  key={war.id}
-                  war={war}
-                  myCountryId={Number(myCountry?.id ?? 0)}
-                  defenderCoatUrl={
-                    regionCoats[war.defender_region_id] ??
-                    war.defender_region?.coat_of_arms_source_url ??
-                    null
-                  }
-                  contributions={contributions[war.id]}
-                  onAttack={() => setAttackWar(war)}
-                  onProposePeace={() => void handleProposePeace(war.id)}
-                  onAcceptPeace={() => void handleAcceptPeace(war.id)}
-                  onRejectPeace={() => void handleRejectPeace(war.id)}
-                  onLeaveWar={() => void handleLeaveWar(war.id)}
-                  onResolveWar={() => setWinnerWar(war)}
-                  peaceLoading={peaceLoading === war.id}
-                />
-              ))}
+              {otherWorldWars.map(renderWarCard)}
             </div>
           )}
         </div>
@@ -419,6 +441,7 @@ function WarCard({
 
   return (
     <article className={`relative overflow-hidden rounded-sm border bg-[#0B1220] shadow-lg ${isWinner ? 'border-yellow-500/50' : 'border-[#1B2A44]'}`}>
+      {/* BANNER DA REGIÃO */}
       <div className="relative h-36 md:h-40 w-full">
         <img
           src={regionImage}
