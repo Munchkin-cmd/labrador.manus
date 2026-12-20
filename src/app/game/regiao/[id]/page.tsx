@@ -18,21 +18,16 @@ type CountryEmbed = Pick<
   Database['public']['Tables']['countries']['Row'],
   'name' | 'slug' | 'regime'
 >
-
-type RegionData = RegionRow & {
-  countries: CountryEmbed | null
-}
+type RegionData = RegionRow & { countries: CountryEmbed | null }
 
 type BorderRow = Pick<
   Database['public']['Tables']['region_borders']['Row'],
   'id' | 'region_id' | 'neighboring_region_id' | 'border_type' | 'is_active'
 >
-
 type NeighborRegionData = Pick<
   RegionRow,
   'id' | 'name' | 'biome' | 'relief' | 'is_coast' | 'coat_of_arms_source_url'
 >
-
 type BorderData = {
   id: string
   neighboring_region_id: string
@@ -49,10 +44,14 @@ type ProductionTax = {
 type TerrainRuleRow = {
   allowed: boolean
   multiplier: number
-  building: {
-    type: string
-    produces: string | null
-  } | null
+  building: { type: string; produces: string | null } | null
+}
+
+type CombatRuleRow = {
+  unit_type: string
+  relief: string
+  atk_multiplier: number
+  def_multiplier: number
 }
 
 type CombatRule = {
@@ -99,7 +98,7 @@ const COMBAT_UNITS: CombatUnitDef[] = [
 ]
 
 function normalizeKey(v: string) {
-  return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 }
 
 const getBiomeColor = (biome: string) => {
@@ -146,16 +145,13 @@ export default function RegionPage() {
   const [factoriesCount, setFactoriesCount] = useState(0)
   const [productionTaxes, setProductionTaxes] = useState<ProductionTax[]>([])
   const [combatRules, setCombatRules] = useState<CombatRule[]>([])
+  const [combatLoaded, setCombatLoaded] = useState(false)
 
   useEffect(() => {
     let cancelled = false
 
     async function fetchRegionData() {
-      if (!regionId) {
-        setLoading(false)
-        return
-      }
-
+      if (!regionId) { setLoading(false); return }
       setLoading(true)
 
       try {
@@ -168,10 +164,7 @@ export default function RegionPage() {
         if (regionError) throw regionError
         if (!regionData) {
           if (!cancelled) {
-            setRegion(null)
-            setBorders([])
-            setProductionTaxes([])
-            setCombatRules([])
+            setRegion(null); setBorders([]); setProductionTaxes([]); setCombatRules([]); setCombatLoaded(true)
           }
           return
         }
@@ -180,10 +173,7 @@ export default function RegionPage() {
         if (!cancelled) setRegion(typedRegion)
 
         const { count: bldCount } = await supabase
-          .from('buildings')
-          .select('*', { count: 'exact', head: true })
-          .eq('region_id', regionId)
-
+          .from('buildings').select('*', { count: 'exact', head: true }).eq('region_id', regionId)
         if (!cancelled) setFactoriesCount(bldCount || 0)
 
         // Fronteiras
@@ -191,93 +181,80 @@ export default function RegionPage() {
           .from('region_borders')
           .select('id, region_id, neighboring_region_id, border_type, is_active')
           .or(`region_id.eq.${regionId},neighboring_region_id.eq.${regionId}`)
-          .eq('border_type', 'land')
-          .eq('is_active', true)
+          .eq('border_type', 'land').eq('is_active', true)
 
-        if (bordersError) {
-          console.error('Erro ao buscar fronteiras:', bordersError)
-          if (!cancelled) setBorders([])
-        } else if (bordersRaw && bordersRaw.length > 0) {
+        if (!bordersError && bordersRaw && bordersRaw.length > 0) {
           const neighborIds = (bordersRaw as BorderRow[]).map(b =>
             b.region_id === regionId ? b.neighboring_region_id : b.region_id
           )
+          const { data: neighborsData } = await supabase
+            .from('regions').select('id, name, biome, relief, is_coast, coat_of_arms_source_url').in('id', neighborIds)
+          const formatted: BorderData[] = (bordersRaw as BorderRow[]).map(border => {
+            const nid = border.region_id === regionId ? border.neighboring_region_id : border.region_id
+            const neighbor = (neighborsData as NeighborRegionData[] | null)?.find(r => r.id === nid) ?? null
+            return { id: border.id, neighboring_region_id: nid, border_type: 'land', neighboring_region: neighbor }
+          })
+          if (!cancelled) setBorders(formatted)
+        } else if (!cancelled) setBorders([])
 
-          const { data: neighborsData, error: neighborsError } = await supabase
-            .from('regions')
-            .select('id, name, biome, relief, is_coast, coat_of_arms_source_url')
-            .in('id', neighborIds)
-
-          if (neighborsError) {
-            console.error('Erro ao buscar regiões vizinhas:', neighborsError)
-            if (!cancelled) setBorders([])
-          } else {
-            const formatted: BorderData[] = (bordersRaw as BorderRow[]).map(border => {
-              const neighborId = border.region_id === regionId ? border.neighboring_region_id : border.region_id
-              const neighbor = (neighborsData as NeighborRegionData[] | null)?.find(r => r.id === neighborId) ?? null
-              return {
-                id: border.id,
-                neighboring_region_id: neighborId,
-                border_type: 'land',
-                neighboring_region: neighbor,
-              }
-            })
-            if (!cancelled) setBorders(formatted)
-          }
-        } else {
-          if (!cancelled) setBorders([])
-        }
-
-        // Taxas de produção reais (usando regions.terrain_id)
+        // Taxas de produção
         if (typedRegion.terrain_id) {
-          const { data: rulesData, error: rulesError } = await supabase
+          const { data: rulesData } = await supabase
             .from('terrain_building_rules')
             .select('allowed, multiplier, building:building_catalog (type, produces)')
             .eq('terrain_id', typedRegion.terrain_id)
-
-          if (rulesError) {
-            console.error('Erro ao buscar regras do terreno:', rulesError)
-          } else if (rulesData) {
+          if (rulesData) {
             const map = new Map<string, ProductionTax>()
             for (const rule of rulesData as unknown as TerrainRuleRow[]) {
               const resource = rule.building?.produces?.toLowerCase()
               if (!resource) continue
-              const existing = map.get(resource)
               const mult = Number(rule.multiplier ?? 1)
               const allowed = Boolean(rule.allowed)
+              const existing = map.get(resource)
               if (!existing || (allowed && mult > existing.multiplier)) {
                 map.set(resource, { resource, multiplier: mult, allowed })
               }
             }
             if (!cancelled) setProductionTaxes(Array.from(map.values()).sort((a, b) => a.resource.localeCompare(b.resource)))
           }
-        } else {
-          if (!cancelled) setProductionTaxes([])
-        }
+        } else if (!cancelled) setProductionTaxes([])
 
-        // Modificadores de combate (dinâmicos pelo relevo da região)
+        // Modificadores de combate — busca TUDO e filtra por relevo normalizado
+        setCombatLoaded(false)
         if (typedRegion.relief) {
           const { data: combatData, error: combatError } = await supabase
             .from('terrain_combat_rules')
-            .select('unit_type, atk_multiplier, def_multiplier')
-            .eq('relief', typedRegion.relief)
+            .select('unit_type, relief, atk_multiplier, def_multiplier')
 
           if (combatError) {
-            console.error('Erro ao buscar modificadores de combate:', combatError)
-            if (!cancelled) setCombatRules([])
+            console.error('[regiao] terrain_combat_rules error:', combatError)
+            if (!cancelled) { setCombatRules([]); setCombatLoaded(true) }
           } else if (combatData) {
-            const parsed: CombatRule[] = (combatData as Array<{
-              unit_type: string
-              atk_multiplier: number
-              def_multiplier: number
-            }>).map(r => ({
-              unit_type: r.unit_type,
-              atk_multiplier: Number(r.atk_multiplier),
-              def_multiplier: Number(r.def_multiplier),
-            }))
-            if (!cancelled) setCombatRules(parsed)
+            const target = normalizeKey(typedRegion.relief)
+            const all = combatData as CombatRuleRow[]
+            const matched = all.filter(r => r.relief && normalizeKey(r.relief) === target)
+            if (process.env.NODE_ENV !== 'production') {
+              console.debug('[regiao] terrain_combat_rules', {
+                targetRelief: typedRegion.relief,
+                targetNormalized: target,
+                total: all.length,
+                matched: matched.length,
+                distinctReliefs: Array.from(new Set(all.map(r => r.relief))),
+              })
+            }
+            if (!cancelled) {
+              setCombatRules(matched.map(r => ({
+                unit_type: r.unit_type,
+                atk_multiplier: Number(r.atk_multiplier),
+                def_multiplier: Number(r.def_multiplier),
+              })))
+              setCombatLoaded(true)
+            }
+          } else if (!cancelled) {
+            setCombatRules([]); setCombatLoaded(true)
           }
         } else {
-          if (!cancelled) setCombatRules([])
+          if (!cancelled) { setCombatRules([]); setCombatLoaded(true) }
         }
       } catch (err) {
         console.error('Erro ao carregar região:', err)
@@ -314,30 +291,21 @@ export default function RegionPage() {
 
   return (
     <div className="flex flex-col w-full pb-12 pt-68">
-
       <div className="flex flex-col gap-2 w-full max-w-[960px] mx-auto px-2 md:px-3">
 
-        {/* BANNER DA REGIÃO */}
+        {/* BANNER */}
         <div className="relative w-full h-48 md:h-64 rounded-sm overflow-hidden border border-[#1B2A44] shadow-lg bg-[#0B1220]">
           {region.image_url ? (
             <img src={region.image_url} alt={region.name} className="w-full h-full object-cover opacity-80" />
           ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              <MapPin size={48} className="text-white/10" />
-            </div>
+            <div className="w-full h-full flex items-center justify-center"><MapPin size={48} className="text-white/10" /></div>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#05070D] via-[#05070D]/60 to-transparent" />
-
           <div className="absolute top-2.5 left-2.5 z-20">
-            <button
-              onClick={() => router.back()}
-              className="bg-black/60 hover:bg-black/90 text-white p-2 rounded-sm backdrop-blur-md border border-[#1B2A44] transition-all"
-              aria-label="Voltar"
-            >
+            <button onClick={() => router.back()} className="bg-black/60 hover:bg-black/90 text-white p-2 rounded-sm backdrop-blur-md border border-[#1B2A44] transition-all" aria-label="Voltar">
               <ArrowLeft size={16} />
             </button>
           </div>
-
           <div className="absolute bottom-0 inset-x-0 p-3 md:p-4 flex items-end gap-3 z-10">
             <div className="w-16 h-16 md:w-20 md:h-20 rounded-sm border-2 border-[#1B2A44] bg-[#0B1220] overflow-hidden shadow-2xl shrink-0 flex items-center justify-center p-1">
               {region.coat_of_arms_source_url ? (
@@ -346,7 +314,6 @@ export default function RegionPage() {
                 <Shield size={32} className="text-white/20" />
               )}
             </div>
-
             <div className="flex flex-col mb-1 min-w-0">
               <h1 className="text-2xl md:text-4xl font-black text-white uppercase tracking-wider leading-none drop-shadow-xl truncate">
                 {region.name}
@@ -363,14 +330,12 @@ export default function RegionPage() {
               <span className="text-[9px] font-black uppercase tracking-wider">{region.biome}</span>
             </div>
           )}
-
           {region.relief && (
             <div className={`border rounded-sm px-2 py-1 flex flex-col items-center justify-center min-w-[64px] shadow-sm ${getReliefColor(region.relief)}`}>
               <Mountain size={12} className="mb-0.5" />
               <span className="text-[9px] font-black uppercase tracking-wider">{region.relief}</span>
             </div>
           )}
-
           {region.is_coast && (
             <div className="border rounded-sm px-2 py-1 flex flex-col items-center justify-center min-w-[64px] shadow-sm text-cyan-400 bg-cyan-500/10 border-cyan-500/30">
               <Droplets size={12} className="mb-0.5" />
@@ -379,19 +344,15 @@ export default function RegionPage() {
           )}
         </div>
 
-        {/* ATIVIDADE DA REGIÃO */}
+        {/* ATIVIDADE */}
         <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm overflow-hidden shadow-lg">
           <div className="bg-[#101A2E] border-b border-[#1B2A44] px-3 py-1.5 flex items-center gap-2">
             <Activity size={13} className="text-primary" />
             <h2 className="text-white font-bold text-[11px] uppercase tracking-widest">Atividade da Região</h2>
           </div>
-
           <div className="flex flex-col p-1.5">
             {region.countries?.slug ? (
-              <Link
-                href={`/game/pais/${encodeURIComponent(region.countries.slug)}`}
-                className="flex items-center justify-between p-2 border-b border-[#1B2A44] hover:bg-white/5 transition-colors"
-              >
+              <Link href={`/game/pais/${encodeURIComponent(region.countries.slug)}`} className="flex items-center justify-between p-2 border-b border-[#1B2A44] hover:bg-white/5 transition-colors">
                 <div className="flex items-center gap-2">
                   <Landmark className="text-blue-400" size={16} />
                   <div className="flex flex-col">
@@ -460,7 +421,7 @@ export default function RegionPage() {
           </div>
         </div>
 
-        {/* FRONTEIRAS */}
+        {/* FRONTEIRAS — cores dinâmicas */}
         <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm overflow-hidden shadow-lg">
           <div className="bg-[#101A2E] border-b border-[#1B2A44] px-3 py-1.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -472,44 +433,49 @@ export default function RegionPage() {
             {borders.length === 0 ? (
               <p className="text-white/40 text-[10px] text-center py-3 font-mono uppercase">Nenhuma fronteira registrada</p>
             ) : (
-              borders.map(border => (
-                <Link
-                  key={border.id}
-                  href={`/game/regiao/${border.neighboring_region_id}`}
-                  className="flex items-center justify-between p-2 border-b border-[#1B2A44] last:border-0 hover:bg-white/5 transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-black/50 border border-[#1B2A44] flex items-center justify-center">
-                      {border.neighboring_region?.coat_of_arms_source_url ? (
-                        <img
-                          src={border.neighboring_region.coat_of_arms_source_url}
-                          alt={`Brasão de ${border.neighboring_region.name}`}
-                          className="w-full h-full object-contain p-0.5"
-                        />
-                      ) : (
-                        <MapPin size={12} className="text-white/40" />
-                      )}
+              borders.map(border => {
+                const nbBiome = border.neighboring_region?.biome
+                const nbRelief = border.neighboring_region?.relief
+                return (
+                  <Link key={border.id} href={`/game/regiao/${border.neighboring_region_id}`}
+                    className="flex items-center justify-between p-2 border-b border-[#1B2A44] last:border-0 hover:bg-white/5 transition-colors group">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-full bg-black/50 border border-[#1B2A44] flex items-center justify-center">
+                        {border.neighboring_region?.coat_of_arms_source_url ? (
+                          <img src={border.neighboring_region.coat_of_arms_source_url} alt={`Brasão de ${border.neighboring_region.name}`} className="w-full h-full object-contain p-0.5" />
+                        ) : (
+                          <MapPin size={12} className="text-white/40" />
+                        )}
+                      </div>
+                      <span className="text-white font-bold text-[11px] group-hover:text-primary transition-colors">
+                        {border.neighboring_region?.name || 'Desconhecido'}
+                      </span>
                     </div>
-                    <span className="text-white font-bold text-[11px] group-hover:text-primary transition-colors">
-                      {border.neighboring_region?.name || 'Desconhecido'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] font-mono text-primary/80 uppercase bg-primary/10 px-1.5 py-0.5 rounded-sm border border-primary/20">
-                      {border.neighboring_region?.biome || 'N/A'}
-                    </span>
-                    <span className="text-[9px] font-mono text-orange-400 uppercase bg-orange-500/10 px-1.5 py-0.5 rounded-sm border border-orange-500/20">
-                      {border.neighboring_region?.relief || 'N/A'}
-                    </span>
-                    <ArrowLeft size={12} className="text-white/30 rotate-180 ml-0.5" />
-                  </div>
-                </Link>
-              ))
+                    <div className="flex items-center gap-1.5">
+                      {nbBiome ? (
+                        <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-sm border ${getBiomeColor(nbBiome)}`}>
+                          {nbBiome}
+                        </span>
+                      ) : (
+                        <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-sm border text-gray-400 bg-gray-500/10 border-gray-500/30">N/A</span>
+                      )}
+                      {nbRelief ? (
+                        <span className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-sm border ${getReliefColor(nbRelief)}`}>
+                          {nbRelief}
+                        </span>
+                      ) : (
+                        <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-sm border text-gray-400 bg-gray-500/10 border-gray-500/30">N/A</span>
+                      )}
+                      <ArrowLeft size={12} className="text-white/30 rotate-180 ml-0.5" />
+                    </div>
+                  </Link>
+                )
+              })
             )}
           </div>
         </div>
 
-        {/* MODIFICADORES DE COMBATE (dinâmicos por relevo) */}
+        {/* MODIFICADORES DE COMBATE */}
         <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm overflow-hidden shadow-lg">
           <div className="bg-[#101A2E] border-b border-[#1B2A44] px-3 py-1.5 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -524,7 +490,13 @@ export default function RegionPage() {
           </div>
 
           <div className="p-2">
-            {combatRules.length === 0 ? (
+            {!combatLoaded ? (
+              <div className="space-y-1.5">
+                {[1, 2, 3, 4, 5].map(i => (
+                  <div key={i} className="h-7 bg-[#101A2E] rounded-sm animate-pulse" />
+                ))}
+              </div>
+            ) : combatRules.length === 0 ? (
               <p className="text-white/40 text-[10px] text-center py-3 font-mono uppercase">
                 Sem modificadores cadastrados para este terreno
               </p>
@@ -535,32 +507,25 @@ export default function RegionPage() {
                   <span className="text-right">Atq</span>
                   <span className="text-right">Def</span>
                 </div>
-
                 <div className="flex flex-col">
                   {COMBAT_UNITS.map(unit => {
                     const rule = combatByUnit.get(unit.key)
                     const atkPct = rule ? pctFromMult(rule.atk_multiplier) : 0
                     const defPct = rule ? pctFromMult(rule.def_multiplier) : 0
                     const hasRule = Boolean(rule)
-
                     return (
-                      <div
-                        key={unit.key}
-                        className="grid grid-cols-[1fr_56px_56px] items-center gap-2 px-2 py-1.5 hover:bg-white/5 rounded-sm transition-colors border-b border-[#1B2A44] last:border-0"
-                      >
+                      <div key={unit.key} className="grid grid-cols-[1fr_56px_56px] items-center gap-2 px-2 py-1.5 hover:bg-white/5 rounded-sm transition-colors border-b border-[#1B2A44] last:border-0">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-white/40 shrink-0">{unit.icon}</span>
                           <span className="text-white font-bold text-[11px] truncate">{unit.label}</span>
                         </div>
                         <span className={`text-[11px] font-mono font-bold text-right ${
-                          !hasRule || atkPct === 0 ? 'text-white/40'
-                            : atkPct > 0 ? 'text-green-400' : 'text-red-400'
+                          !hasRule || atkPct === 0 ? 'text-white/40' : atkPct > 0 ? 'text-green-400' : 'text-red-400'
                         }`}>
                           {hasRule ? formatPct(atkPct) : '—'}
                         </span>
                         <span className={`text-[11px] font-mono font-bold text-right ${
-                          !hasRule || defPct === 0 ? 'text-white/40'
-                            : defPct > 0 ? 'text-green-400' : 'text-red-400'
+                          !hasRule || defPct === 0 ? 'text-white/40' : defPct > 0 ? 'text-green-400' : 'text-red-400'
                         }`}>
                           {hasRule ? formatPct(defPct) : '—'}
                         </span>
@@ -573,7 +538,7 @@ export default function RegionPage() {
           </div>
         </div>
 
-        {/* TAXAS DE PRODUÇÃO (dados reais do terrain_building_rules) */}
+        {/* TAXAS DE PRODUÇÃO */}
         <div className="bg-[#0B1220] border border-[#1B2A44] rounded-sm overflow-hidden shadow-lg">
           <div className="bg-[#101A2E] border-b border-[#1B2A44] px-3 py-1.5 flex items-center gap-2">
             <Activity size={13} className="text-primary" />
@@ -584,7 +549,6 @@ export default function RegionPage() {
               <span>Recurso</span>
               <span className="text-right">Multiplicador</span>
             </div>
-
             {productionTaxes.length === 0 ? (
               <p className="text-white/40 text-[10px] text-center py-3 font-mono uppercase">Nenhum recurso permitido neste terreno</p>
             ) : (

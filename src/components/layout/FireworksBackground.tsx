@@ -15,7 +15,7 @@ type Particle = {
 }
 
 // Amarelo, branco e azul — como você pediu
-const COLORS = ['#FBBF24', '#FEF3C7', '#FFFFFF', '#7DD3FC', '#38BDF8']
+const COLORS = ['#FBBF24', '#FEF3C7', '#FFFFFF', '#7DD3FC', '#38BDF8', '#EF4444', '#F472B6', '#4ADE80']
 
 export default function FireworksBackground() {
   const canvasRef = useRef<HTMLCanvasElement>(null)

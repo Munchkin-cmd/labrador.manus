@@ -332,7 +332,8 @@ export default function ArmyPage() {
 
             const unitTechLevel = Number(techLevels[unit.key] ?? 0)
             const techBonus = unitTechLevel * 10
-            const nextTechCost = 5000000 * Math.pow(unitTechLevel + 1, 2)
+            const nextTechCost = 100000 * (unitTechLevel + 1)
+            const nextTechCostGold = 300 * (unitTechLevel + 1)
 
             const imgSrc = eqCatalog?.image_url ?? null
             const hasCatalog = Boolean(eqCatalog)
@@ -520,7 +521,7 @@ export default function ArmyPage() {
                           >
                             {isUpgrading
                               ? <><Loader2 size={10} className="animate-spin" /> Pesquisando...</>
-                              : <><Cpu size={10} /> Upgrade: {formatMoney(nextTechCost)}</>}
+                              : <><Cpu size={10} /> Upgrade: {formatMoney(nextTechCost)} ({formatMoney(nextTechCostGold)} ouro)</>}
                           </button>
                         ) : (
                           <span className="text-[9px] font-bold text-yellow-400 uppercase tracking-wider bg-yellow-500/10 border border-yellow-500/20 px-2 py-1 rounded-sm text-center">

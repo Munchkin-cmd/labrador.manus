@@ -4,23 +4,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase/client'
 import { X, ShieldAlert, Loader2, Sword, Mountain } from 'lucide-react'
 
-type Equipment = {
-  type: string
-  name: string
-  damage: number
-}
-
-type MilitaryStock = {
-  units: Record<string, number>
-  tech_levels: Record<string, number>
-}
-
+type Equipment = { type: string; name: string; damage: number }
+type MilitaryStock = { units: Record<string, number>; tech_levels: Record<string, number> }
 type Quantities = Record<string, number>
-
-type AttackItem = {
-  unit_type: string
-  quantity: number
-}
+type AttackItem = { unit_type: string; quantity: number }
 
 type AttackResult = {
   success: boolean
@@ -34,10 +21,7 @@ type AttackResult = {
   terrain_relief?: string | null
 }
 
-type TerrainRule = {
-  atk_multiplier: number
-  def_multiplier: number
-}
+type TerrainRule = { atk_multiplier: number; def_multiplier: number }
 
 interface AttackModalProps {
   warId: string
@@ -52,86 +36,60 @@ const LOGISTICS_TYPES = new Set(['infantry', 'tank', 'artillery', 'destroyer', '
 const OIL_TYPES = new Set(['tank', 'artillery', 'destroyer', 'submarine'])
 
 const EQUIPMENT_NAMES: Record<string, string> = {
-  infantry: 'Infantaria',
-  tank: 'Tanque',
-  artillery: 'Artilharia',
-  aircraft: 'Aeronave',
-  helicopter: 'Helicóptero',
-  drone: 'Drone',
-  missile: 'Míssil',
-  nuclear_warhead: 'Ogiva Nuclear',
-  destroyer: 'Destróier',
-  submarine: 'Submarino',
+  infantry: 'Infantaria', tank: 'Tanque', artillery: 'Artilharia',
+  aircraft: 'Aeronave', helicopter: 'Helicóptero', drone: 'Drone',
+  missile: 'Míssil', nuclear_warhead: 'Ogiva Nuclear',
+  destroyer: 'Destróier', submarine: 'Submarino',
 }
 
 function prettyName(type: string): string {
   const known = EQUIPMENT_NAMES[type.toLowerCase()]
   if (known) return known
-  return type
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase())
+  return type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 function parseCatalogRow(row: unknown): Equipment | null {
   if (typeof row !== 'object' || row === null) return null
-  const candidate = row as Record<string, unknown>
-  const typeRaw = candidate.type
-  if (typeof typeRaw !== 'string' || typeRaw.trim() === '') return null
-
-  const type = typeRaw.trim()
-  const damage = Number(candidate.damage ?? 0)
+  const c = row as Record<string, unknown>
+  if (typeof c.type !== 'string' || c.type.trim() === '') return null
+  const type = c.type.trim()
+  const damage = Number(c.damage ?? 0)
   if (!Number.isFinite(damage)) return null
-
   return { type, name: prettyName(type), damage }
 }
 
 function parseMilitaryRow(row: unknown): MilitaryStock | null {
   if (typeof row !== 'object' || row === null) return null
-  const candidate = row as Record<string, unknown>
-
+  const c = row as Record<string, unknown>
   const units: Record<string, number> = {}
-  for (const [key, value] of Object.entries(candidate)) {
-    if (
-      key === 'tech_levels' ||
-      key === 'id' ||
-      key === 'country_id' ||
-      key === 'created_at' ||
-      key === 'updated_at'
-    ) {
-      continue
-    }
+  for (const [key, value] of Object.entries(c)) {
+    if (['tech_levels', 'id', 'country_id', 'created_at', 'updated_at'].includes(key)) continue
     const num = Number(value)
     if (Number.isFinite(num) && num >= 0) units[key] = num
   }
-
-  const techLevels: Record<string, number> = {}
-  const rawTech = candidate.tech_levels
-  if (typeof rawTech === 'object' && rawTech !== null) {
-    for (const [key, value] of Object.entries(rawTech as Record<string, unknown>)) {
-      const level = Number(value)
-      if (Number.isFinite(level)) techLevels[key] = level
+  const tech_levels: Record<string, number> = {}
+  if (typeof c.tech_levels === 'object' && c.tech_levels !== null) {
+    for (const [k, v] of Object.entries(c.tech_levels as Record<string, unknown>)) {
+      const n = Number(v)
+      if (Number.isFinite(n)) tech_levels[k] = n
     }
   }
-
-  return { units, tech_levels: techLevels }
+  return { units, tech_levels }
 }
 
 function parseAttackResult(value: unknown): AttackResult | null {
   if (typeof value !== 'object' || value === null) return null
-  const candidate = value as Record<string, unknown>
-  if (typeof candidate.success !== 'boolean') return null
-
-  const result: AttackResult = { success: candidate.success }
-  if (typeof candidate.message === 'string') result.message = candidate.message
-  if (typeof candidate.error === 'string') result.error = candidate.error
-  if (typeof candidate.terrain_relief === 'string') result.terrain_relief = candidate.terrain_relief
-
-  for (const field of ['damage', 'money_cost', 'food_cost', 'water_cost', 'oil_cost'] as const) {
-    const num = Number(candidate[field] ?? 0)
-    if (Number.isFinite(num)) result[field] = num
+  const c = value as Record<string, unknown>
+  if (typeof c.success !== 'boolean') return null
+  const r: AttackResult = { success: c.success }
+  if (typeof c.message === 'string') r.message = c.message
+  if (typeof c.error === 'string') r.error = c.error
+  if (typeof c.terrain_relief === 'string') r.terrain_relief = c.terrain_relief
+  for (const f of ['damage', 'money_cost', 'food_cost', 'water_cost', 'oil_cost'] as const) {
+    const n = Number(c[f] ?? 0)
+    if (Number.isFinite(n)) r[f] = n
   }
-
-  return result
+  return r
 }
 
 function packagesFor(quantity: number): number {
@@ -143,12 +101,7 @@ function pctFromMult(mult: number): number {
 }
 
 export function AttackModal({
-  warId,
-  countryId,
-  originRegionId,
-  targetRegionId,
-  onClose,
-  onSuccess,
+  warId, countryId, originRegionId, targetRegionId, onClose, onSuccess,
 }: AttackModalProps) {
   const [catalog, setCatalog] = useState<Equipment[]>([])
   const [military, setMilitary] = useState<MilitaryStock | null>(null)
@@ -164,60 +117,31 @@ export function AttackModal({
 
   useEffect(() => {
     let cancelled = false
-
     async function loadData() {
       setLoading(true)
       setError('')
-
-      const [catalogResponse, militaryResponse, xpResponse, regionResponse, participantResponse] = await Promise.all([
+      const [catR, milR, xpR, regR, partR] = await Promise.all([
         supabase.from('equipment_catalog').select('*'),
-        countryId > 0
-          ? supabase.from('military').select('*').eq('country_id', countryId).maybeSingle()
-          : Promise.resolve({ data: null, error: null }),
-        countryId > 0
-          ? supabase.from('combat_xp').select('experience').eq('country_id', countryId).maybeSingle()
-          : Promise.resolve({ data: null, error: null }),
+        countryId > 0 ? supabase.from('military').select('*').eq('country_id', countryId).maybeSingle() : Promise.resolve({ data: null, error: null }),
+        countryId > 0 ? supabase.from('combat_xp').select('experience').eq('country_id', countryId).maybeSingle() : Promise.resolve({ data: null, error: null }),
         supabase.from('regions').select('relief').eq('id', targetRegionId).maybeSingle(),
-        countryId > 0
-          ? supabase.from('war_participants').select('side').eq('war_id', warId).eq('country_id', countryId).maybeSingle()
-          : Promise.resolve({ data: null, error: null }),
+        countryId > 0 ? supabase.from('war_participants').select('side').eq('war_id', warId).eq('country_id', countryId).maybeSingle() : Promise.resolve({ data: null, error: null }),
       ])
-
       if (cancelled) return
 
-      if (catalogResponse.error) setError(catalogResponse.error.message)
-      else {
-        const parsedCatalog = (catalogResponse.data ?? [])
-          .map(parseCatalogRow)
-          .filter((row): row is Equipment => row !== null)
-          .sort((a, b) => a.type.localeCompare(b.type))
-        setCatalog(parsedCatalog)
-      }
+      if (catR.error) setError(catR.error.message)
+      else setCatalog((catR.data ?? []).map(parseCatalogRow).filter((r): r is Equipment => r !== null).sort((a, b) => a.type.localeCompare(b.type)))
 
-      if (militaryResponse.error) setError(militaryResponse.error.message)
-      else setMilitary(parseMilitaryRow(militaryResponse.data))
+      if (milR.error) setError(milR.error.message)
+      else setMilitary(parseMilitaryRow(milR.data))
 
-      if (xpResponse.error) setError(xpResponse.error.message)
+      const exp = Number((xpR.data as { experience?: number } | null)?.experience ?? 0)
+      setXpMultiplier(exp >= 55000 ? 1.9 : exp >= 40000 ? 1.8 : exp >= 30000 ? 1.7 : exp >= 22000 ? 1.6 : exp >= 15000 ? 1.5 : exp >= 10000 ? 1.4 : exp >= 6000 ? 1.3 : exp >= 3000 ? 1.2 : exp >= 1000 ? 1.1 : 1)
 
-      const experience = Number((xpResponse.data as { experience?: number } | null)?.experience ?? 0)
-      const calculatedMultiplier =
-        experience >= 55000 ? 1.9
-        : experience >= 40000 ? 1.8
-        : experience >= 30000 ? 1.7
-        : experience >= 22000 ? 1.6
-        : experience >= 15000 ? 1.5
-        : experience >= 10000 ? 1.4
-        : experience >= 6000 ? 1.3
-        : experience >= 3000 ? 1.2
-        : experience >= 1000 ? 1.1
-        : 1
-
-      setXpMultiplier(calculatedMultiplier)
-
-      const relief = (regionResponse.data as { relief?: string | null } | null)?.relief ?? null
+      const relief = (regR.data as { relief?: string | null } | null)?.relief ?? null
       setTargetRelief(relief)
 
-      const sideRaw = (participantResponse.data as { side?: string } | null)?.side ?? null
+      const sideRaw = (partR.data as { side?: string } | null)?.side ?? null
       setParticipantSide(sideRaw === 'attacker' || sideRaw === 'defender' ? sideRaw : null)
 
       if (relief) {
@@ -225,22 +149,16 @@ export function AttackModal({
           .from('terrain_combat_rules')
           .select('unit_type, atk_multiplier, def_multiplier')
           .eq('relief', relief)
-
         if (!cancelled && rulesData) {
           const map: Record<string, TerrainRule> = {}
           for (const r of rulesData as Array<{ unit_type: string; atk_multiplier: number; def_multiplier: number }>) {
-            map[r.unit_type] = {
-              atk_multiplier: Number(r.atk_multiplier),
-              def_multiplier: Number(r.def_multiplier),
-            }
+            map[r.unit_type] = { atk_multiplier: Number(r.atk_multiplier), def_multiplier: Number(r.def_multiplier) }
           }
           setTerrainRules(map)
         }
       }
-
       setLoading(false)
     }
-
     void loadData()
     return () => { cancelled = true }
   }, [countryId, warId, targetRegionId])
@@ -257,94 +175,51 @@ export function AttackModal({
     return participantSide === 'attacker' ? rule.atk_multiplier : rule.def_multiplier
   }
 
+  function techMultFor(type: string): number {
+    const lvl = military?.tech_levels[type] ?? 0
+    return 1 + lvl * 0.1
+  }
+
   function handleQtyChange(type: string, value: string) {
-    const parsedValue = Number.parseInt(value, 10)
-    const quantity = Number.isFinite(parsedValue) && parsedValue > 0 ? parsedValue : 0
-    const stock = stockOf(type)
-    setQuantities((previous) => ({
-      ...previous,
-      [type]: Math.min(quantity, stock),
-    }))
+    const parsed = Number.parseInt(value, 10)
+    const q = Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+    setQuantities(prev => ({ ...prev, [type]: Math.min(q, stockOf(type)) }))
   }
 
   const summary = useMemo(() => {
-    let totalDamage = 0
-    let totalMoney = 0
-    let totalFood = 0
-    let totalWater = 0
-    let totalOil = 0
-    let totalSoldiers = 0
-
+    let totalDamage = 0, totalMoney = 0, totalFood = 0, totalWater = 0, totalOil = 0, totalSoldiers = 0
     for (const item of catalog) {
-      const quantity = quantities[item.type] ?? 0
-      if (quantity <= 0) continue
-
+      const q = quantities[item.type] ?? 0
+      if (q <= 0) continue
       const lower = item.type.toLowerCase()
-      const technologyLevel =
-        military?.tech_levels[item.type] ?? military?.tech_levels[lower] ?? 0
-      const technologyMultiplier = 1 + technologyLevel * 0.1
-      const terrainMult = terrainMultFor(item.type)
-
-      totalDamage += quantity * item.damage * xpMultiplier * technologyMultiplier * terrainMult
-
+      const tech = techMultFor(item.type)
+      const terrain = terrainMultFor(item.type)
+      totalDamage += q * item.damage * xpMultiplier * tech * terrain
       if (LOGISTICS_TYPES.has(lower)) {
-        const packages = packagesFor(quantity)
-        totalMoney += packages
-        totalFood += packages
-        totalWater += packages
+        const pk = packagesFor(q); totalMoney += pk; totalFood += pk; totalWater += pk
       }
-      if (OIL_TYPES.has(lower)) {
-        totalOil += packagesFor(quantity)
-      }
-      if (lower === 'infantry') totalSoldiers += quantity
+      if (OIL_TYPES.has(lower)) totalOil += packagesFor(q)
+      if (lower === 'infantry') totalSoldiers += q
     }
-
     return { totalDamage, totalMoney, totalFood, totalWater, totalOil, totalSoldiers }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog, military, quantities, xpMultiplier, terrainRules, participantSide])
 
   async function handleSubmit() {
     const itemsPayload: AttackItem[] = Object.entries(quantities)
-      .filter(([, quantity]) => typeof quantity === 'number' && quantity > 0)
+      .filter(([, q]) => typeof q === 'number' && q > 0)
       .map(([unit_type, quantity]) => ({ unit_type, quantity }))
-
-    if (itemsPayload.length === 0) {
-      setError('Selecione pelo menos uma unidade para atacar.')
-      return
-    }
-
-    setSubmitting(true)
-    setError('')
-
+    if (itemsPayload.length === 0) { setError('Selecione pelo menos uma unidade para atacar.'); return }
+    setSubmitting(true); setError('')
     const { data, error: rpcError } = await supabase.rpc('send_attack', {
-      p_war_id: warId,
-      p_country_id: countryId,
-      p_items: itemsPayload,
-      p_origin_region_id: originRegionId,
-      p_target_region_id: targetRegionId,
+      p_war_id: warId, p_country_id: countryId, p_items: itemsPayload,
+      p_origin_region_id: originRegionId, p_target_region_id: targetRegionId,
     })
-
-    if (rpcError) {
-      setError(rpcError.message)
-      setSubmitting(false)
-      return
-    }
-
+    if (rpcError) { setError(rpcError.message); setSubmitting(false); return }
     const result = parseAttackResult(data)
-    if (!result) {
-      setError('A resposta do servidor possui formato inválido.')
-      setSubmitting(false)
-      return
-    }
-    if (!result.success) {
-      setError(result.error ?? 'Erro desconhecido ao enviar ataque.')
-      setSubmitting(false)
-      return
-    }
-
-    onSuccess()
-    onClose()
-    setSubmitting(false)
+    if (!result) { setError('A resposta do servidor possui formato inválido.'); setSubmitting(false); return }
+    if (!result.success) { setError(result.error ?? 'Erro desconhecido ao enviar ataque.'); setSubmitting(false); return }
+    onSuccess(); onClose(); setSubmitting(false)
   }
 
   if (loading) {
@@ -358,38 +233,31 @@ export function AttackModal({
   const totalStock = catalog.reduce((acc, item) => acc + stockOf(item.type), 0)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-700 p-4">
-          <h2 className="flex items-center gap-2 text-xl font-bold text-white">
-            <Sword className="text-red-500" /> Enviar ataque
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm overflow-y-auto">
+      <div className="my-auto flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-slate-700 bg-slate-900 shadow-2xl">
+        <div className="flex items-center justify-between border-b border-slate-700 px-4 py-3">
+          <h2 className="flex items-center gap-2 text-lg md:text-xl font-bold text-white">
+            <Sword className="text-red-500" size={20} /> Enviar ataque
           </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-slate-400 transition-colors hover:text-white"
-            aria-label="Fechar"
-          >
+          <button type="button" onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Fechar">
             <X size={20} />
           </button>
         </div>
 
-        <div className="max-h-[65vh] overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto px-4 py-3">
           {error && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg border border-red-700 bg-red-900/50 p-3 text-sm text-red-200">
-              <ShieldAlert size={16} />
-              {error}
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-700 bg-red-900/50 p-2.5 text-sm text-red-200">
+              <ShieldAlert size={16} /> {error}
             </div>
           )}
 
-          {/* TERRENO DA BATALHA */}
           {targetRelief && participantSide && (
-            <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-800/60 p-3 text-sm">
+            <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-800/60 p-2.5 text-xs md:text-sm">
               <div className="flex items-center gap-2 text-slate-200">
                 <Mountain size={16} className="text-sky-400" />
-                Terreno da batalha: <strong className="text-sky-400">{targetRelief}</strong>
+                Terreno: <strong className="text-sky-400">{targetRelief}</strong>
               </div>
-              <span className={`rounded-md px-2 py-0.5 text-xs font-bold uppercase tracking-wider ${
+              <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
                 participantSide === 'attacker'
                   ? 'bg-red-500/15 text-red-300 border border-red-500/30'
                   : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
@@ -399,9 +267,8 @@ export function AttackModal({
             </div>
           )}
 
-          <div className="mb-4 rounded-lg border border-yellow-700/50 bg-yellow-900/20 p-3 text-sm text-yellow-200">
-            Multiplicador de dano por XP:{' '}
-            <strong className="text-yellow-400">{xpMultiplier.toFixed(1)}x</strong>
+          <div className="mb-3 rounded-lg border border-yellow-700/50 bg-yellow-900/20 p-2.5 text-xs md:text-sm text-yellow-200">
+            Multiplicador de dano por XP: <strong className="text-yellow-400">{xpMultiplier.toFixed(1)}x</strong>
           </div>
 
           {catalog.length === 0 ? (
@@ -415,42 +282,37 @@ export function AttackModal({
           ) : null}
 
           {catalog.length > 0 && (
-            <div className="grid grid-cols-1 gap-3">
+            <div className="grid grid-cols-1 gap-2.5">
               {catalog.map((item) => {
                 const stock = stockOf(item.type)
                 const disabled = stock <= 0
-                const terrainMult = terrainMultFor(item.type)
-                const pct = pctFromMult(terrainMult)
-                const showTerrain = targetRelief && participantSide && terrainMult !== 1
-
+                const terrain = terrainMultFor(item.type)
+                const tech = techMultFor(item.type)
+                const pctTerrain = pctFromMult(terrain)
+                const unitDamage = item.damage * xpMultiplier * tech * terrain
                 return (
-                  <div
-                    key={item.type}
-                    className={`flex items-center justify-between gap-2 rounded-lg border border-slate-700 p-3 ${
-                      disabled ? 'bg-slate-800/40 opacity-60' : 'bg-slate-800'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-white">{item.name}</p>
-                      <p className="text-xs text-slate-400">
-                        Estoque: {stock.toLocaleString()} | Dano base: {item.damage}
+                  <div key={item.type} className={`flex items-center justify-between gap-2 rounded-lg border border-slate-700 p-2.5 ${disabled ? 'bg-slate-800/40 opacity-60' : 'bg-slate-800'}`}>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-white text-sm">{item.name}</p>
+                      <p className="text-[11px] text-slate-400">
+                        Estoque: {stock.toLocaleString()} | Base: {item.damage}
                       </p>
-                      {showTerrain && (
-                        <p className={`text-[11px] font-mono font-bold mt-0.5 ${
-                          pct >= 0 ? 'text-green-400' : 'text-red-400'
-                        }`}>
-                          {participantSide === 'attacker' ? 'Ataque' : 'Defesa'} em {targetRelief}: {pct >= 0 ? '+' : ''}{pct}% (×{terrainMult.toFixed(2)})
-                        </p>
-                      )}
+                      <p className="text-[10px] font-mono text-slate-400 mt-0.5">
+                        Efetivo/un.: <strong className="text-red-300">{unitDamage.toFixed(1)}</strong>
+                        {terrain !== 1 && (
+                          <span className={pctTerrain >= 0 ? 'text-green-400' : 'text-red-400'}>
+                            {' '}· terreno {pctTerrain >= 0 ? '+' : ''}{pctTerrain}%
+                          </span>
+                        )}
+                        {tech !== 1 && <span className="text-purple-300"> · tech ×{tech.toFixed(2)}</span>}
+                        {xpMultiplier !== 1 && <span className="text-yellow-300"> · XP ×{xpMultiplier.toFixed(1)}</span>}
+                      </p>
                     </div>
                     <input
-                      type="number"
-                      min={0}
-                      max={stock}
-                      disabled={disabled}
+                      type="number" min={0} max={stock} disabled={disabled}
                       value={quantities[item.type] || ''}
-                      onChange={(event) => handleQtyChange(item.type, event.target.value)}
-                      className="w-28 rounded border border-slate-600 bg-slate-900 p-2 text-center text-white outline-none focus:ring-2 focus:ring-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+                      onChange={(e) => handleQtyChange(item.type, e.target.value)}
+                      className="w-24 rounded border border-slate-600 bg-slate-900 p-1.5 text-center text-white outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50"
                       placeholder="0"
                     />
                   </div>
@@ -460,31 +322,22 @@ export function AttackModal({
           )}
         </div>
 
-        <div className="rounded-b-xl border-t border-slate-700 bg-slate-800/50 p-6">
-          <div className="mb-6 grid grid-cols-2 gap-4 text-sm">
+        <div className="border-t border-slate-700 bg-slate-800/50 px-4 py-3 rounded-b-xl">
+          <div className="mb-3 grid grid-cols-2 gap-3 text-xs">
             <div>
               <p className="text-slate-400">Dano estimado</p>
-              <p className="text-lg font-bold text-red-400">
-                {Math.round(summary.totalDamage).toLocaleString()}
-              </p>
+              <p className="text-lg font-bold text-red-400">{Math.round(summary.totalDamage).toLocaleString()}</p>
             </div>
             <div>
               <p className="text-slate-400">Soldados enviados</p>
-              <p className="text-lg font-bold text-white">
-                {summary.totalSoldiers.toLocaleString()}
-              </p>
+              <p className="text-lg font-bold text-white">{summary.totalSoldiers.toLocaleString()}</p>
             </div>
             <div className="col-span-2">
               <p className="text-slate-400">Custo deste ataque</p>
-              <p className="font-bold text-yellow-400">
-                {summary.totalMoney.toLocaleString()} money ·{' '}
-                {summary.totalFood.toLocaleString()} food ·{' '}
-                {summary.totalWater.toLocaleString()} water ·{' '}
-                {summary.totalOil.toLocaleString()} oil
+              <p className="font-bold text-yellow-400 text-[11px] font-mono">
+                {summary.totalMoney.toLocaleString()} money · {summary.totalFood.toLocaleString()} food · {summary.totalWater.toLocaleString()} water · {summary.totalOil.toLocaleString()} oil
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                O cálculo usa 1 pacote para cada 100 unidades, arredondando para cima.
-              </p>
+              <p className="mt-1 text-[10px] text-slate-500">1 pacote a cada 100 unidades (arredonda p/ cima).</p>
             </div>
           </div>
 
@@ -492,9 +345,9 @@ export function AttackModal({
             type="button"
             onClick={() => void handleSubmit()}
             disabled={submitting || summary.totalDamage <= 0}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 py-3 font-bold text-white transition-colors hover:bg-red-500 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-red-600 py-2.5 font-bold text-white hover:bg-red-500 disabled:opacity-50"
           >
-            {submitting ? <Loader2 className="animate-spin" size={20} /> : 'Confirmar ataque'}
+            {submitting ? <Loader2 className="animate-spin" size={18} /> : 'Confirmar ataque'}
           </button>
         </div>
       </div>
