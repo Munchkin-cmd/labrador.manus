@@ -84,7 +84,7 @@ export default function ParliamentPage() {
   const [hasSanctions, setHasSanctions] = useState(false)
 
   const [timeLeft, setTimeLeft] = useState('')
-  const electionTriggeredRef = useRef(false)
+  const electionTriggeredRef = useRef<string | null>(null)
 
   const currentSystem = countryData?.regime || countryData?.state_structure || 'Desconhecido'
   const isDemocracy = currentSystem.toLowerCase().includes('democr')
@@ -168,38 +168,39 @@ export default function ParliamentPage() {
     fetchHistory()
   }, [showHistoryModal, country?.id, parliament?.last_election_at])
 
+  // Timer de eleição — não dispara eleição do front. Só conta.
   useEffect(() => {
-    if (!parliament?.last_election_at || !isDemocracy || !countryData) {
+    if (!parliament || !isDemocracy || !countryData) {
       setTimeLeft('AUTORITÁRIO')
+      return
+    }
+    if (!parliament.last_election_at) {
+      setTimeLeft('AGUARDANDO ELEIÇÃO')
       return
     }
 
     const INTERVALO_ELEICAO_MS = 6 * 60 * 60 * 1000
+    const lastElection = new Date(parliament.last_election_at).getTime()
 
-    const interval = setInterval(async () => {
-      const lastElection = new Date(parliament.last_election_at).getTime()
+    const update = () => {
       const nextElection = lastElection + INTERVALO_ELEICAO_MS
-      const now = new Date().getTime()
+      const now = Date.now()
       const diff = nextElection - now
 
       if (diff <= 0) {
         setTimeLeft('00:00:00')
-        if (!electionTriggeredRef.current) {
-          electionTriggeredRef.current = true
-          await runRandomElection()
-          await refetch()
-          electionTriggeredRef.current = false
-        }
-      } else {
-        const h = Math.floor((diff / (1000 * 60 * 60)) % 24)
-        const m = Math.floor((diff / 1000 / 60) % 60)
-        const s = Math.floor((diff / 1000) % 60)
-        setTimeLeft(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`)
+        return
       }
-    }, 1000)
+      const h = Math.floor(diff / (1000 * 60 * 60))
+      const m = Math.floor((diff / 1000 / 60) % 60)
+      const s = Math.floor((diff / 1000) % 60)
+      setTimeLeft(`${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`)
+    }
 
+    update()
+    const interval = setInterval(update, 1000)
     return () => clearInterval(interval)
-  }, [parliament?.last_election_at, isDemocracy, countryData, runRandomElection, refetch])
+  }, [parliament?.last_election_at, isDemocracy, countryData, parliament])
 
   async function savePartyName(type: 'coalition' | 'opposition') {
     if (!parliament?.id) return

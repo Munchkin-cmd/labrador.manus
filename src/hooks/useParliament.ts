@@ -14,8 +14,8 @@ export interface Parliament {
   coalition_seats: number
   opposition_seats: number
   total_seats: number
-  last_election_at: string
-  last_random_at: string
+  last_election_at: string | null
+  last_random_at: string | null
   election_type: 'trust' | 'random'
   updated_at: string
   coalition_name?: string
@@ -119,11 +119,10 @@ function parseParliament(value: unknown): Parliament | null {
   const oppositionSeats = asNumber(value.opposition_seats) ?? 0
   const totalSeats = asNumber(value.total_seats) ?? 100
   const electionType = (value.election_type === 'trust' || value.election_type === 'random') ? value.election_type : 'trust'
-  
-  const now = new Date().toISOString()
-  const lastElectionAt = asString(value.last_election_at) || now
-  const lastRandomAt = asString(value.last_random_at) || now
-  const updatedAt = asString(value.updated_at) || now
+
+  const lastElectionAt = asString(value.last_election_at)   // ← null continua null
+  const lastRandomAt = asString(value.last_random_at)       // ← null continua null
+  const updatedAt = asString(value.updated_at) || new Date().toISOString()
 
   if (!id || countryId === null) return null
 
