@@ -6,12 +6,10 @@
 //   3) text     -> texto visível (aceita lista: tenta um por um)
 // "closest" sobe até um ancestral para destacar o bloco inteiro.
 //
-// "route" é opcional. Sem ele o passo acontece na página em que o jogador estiver
-// (é assim que os passos depois de "clique no menu" funcionam, sem precisar saber a URL).
-// "goTo" é o plano B de um passo de clique: se o item do menu não for achado,
-// aparece o botão "Ir agora" que leva direto à página.
+// "route" é a página onde o passo vive. Sem ele o passo aparece em qualquer página.
+// "goTo" é o plano B de um passo de clique: se o item não for achado, aparece "Ir agora".
 //
-// Passos marcados com (CONFIRMAR) usam nomes que eu ainda não vi no código do jogo.
+// Ordem: Principal -> World -> State -> War -> Global Feed -> Economy (segue o SideMenu).
 
 export interface TourStep {
   id: string
@@ -22,7 +20,7 @@ export interface TourStep {
   closest?: string
   title: string
   body: string
-  placement?: 'top' | 'bottom' | 'left' | 'right'
+  placement?: 'top' | 'bottom' | 'left' | 'right' | 'center'
   /** 'next' (padrão) | 'click' (clicar no destaque) | 'submit' (preencher e enviar) */
   advanceOn?: 'next' | 'click' | 'submit'
   /** Em "submit": só conta o clique no botão cujo texto contém isto. */
@@ -31,120 +29,187 @@ export interface TourStep {
   goTo?: string
 }
 
-// Botão que abre o menu lateral (CONFIRMAR: mande o código do Header)
-const MENU_BUTTON = {
-  target: 'menu-button',
-  selector: 'header button, button[aria-label*="enu" i]',
-}
+const MENU_BUTTON_SELECTOR = 'button:has(svg.lucide-menu), button[aria-label*="menu" i]'
 
-function openMenuStep(id: string, body = 'Toque no botão destacado para abrir o menu do jogo.'): TourStep {
+function openMenuStep(route: string, id: string): TourStep {
   return {
-    id,
-    ...MENU_BUTTON,
+    id: `open-menu-${id}`,
+    route,
+    selector: MENU_BUTTON_SELECTOR,
     placement: 'bottom',
     advanceOn: 'click',
     title: 'Abra o menu',
+    body: 'Toque no botão destacado para abrir o menu do jogo.',
+  }
+}
+
+function goToPageStep(
+  route: string,
+  href: string,
+  label: string,
+  pageName: string,
+  id: string,
+): TourStep {
+  return {
+    id: `go-${id}`,
+    route,
+    selector: `a[href="${href}"]`,
+    placement: 'right',
+    advanceOn: 'click',
+    goTo: href,
+    title: `Vamos para ${pageName}`,
+    body: `Toque em "${label}" no menu para abrir ${pageName}.`,
+  }
+}
+
+function overview(route: string, id: string, title: string, body: string): TourStep {
+  return {
+    id,
+    route,
+    selector: 'main',
+    title,
     body,
   }
 }
 
 export const TOUR_STEPS: TourStep[] = [
-  // ───────────────────────── HOME ─────────────────────────
+  // ───────────────────────── HOME (Principal) ─────────────────────────
   {
-    id: 'welcome',
+    id: 'home-welcome',
     route: '/game/home',
-    title: 'Bem-vindo ao Labrador 🌍',
-    body: 'Você comanda uma nação. Vamos passear pelo jogo de verdade, com o seu país. O tour leva alguns minutos e você pode pular quando quiser.',
+    title: 'Bem-vindo ao Labrador',
+    body: 'Você comanda uma nação. Vamos passear pelo jogo de verdade, usando o seu país. O tour leva alguns minutos e você pode pular quando quiser.',
   },
   {
-    id: 'home-banner', // (CONFIRMAR)
+    id: 'home-banner',
     route: '/game/home',
-    target: 'home-banner',
-    selector: '[class*="banner" i], main img',
+    selector: 'img[alt="Banner"]',
+    closest: 'div.relative',
     placement: 'bottom',
-    title: 'O banner do seu país',
+    title: 'Banner do país',
     body: 'Esta é a vitrine da sua nação. As imagens do banner e a bandeira você escolhe em Configurações.',
   },
   {
-    id: 'home-carousel', // (CONFIRMAR)
+    id: 'home-greeting',
     route: '/game/home',
-    target: 'home-carousel',
-    selector: '[class*="carousel" i], [class*="snap-x"], [class*="overflow-x-auto"]',
+    text: 'Boa Tarde,',
+    closest: 'div.flex.items-center',
     placement: 'bottom',
-    title: 'Carrossel de destaques',
-    body: 'Deslize para ver as novidades do mundo e atalhos importantes.',
+    title: 'Saudação ao líder',
+    body: 'Aqui aparece o nome do seu país. Use o menu (☰) para explorar as áreas do jogo.',
   },
   {
-    id: 'chat-explain',
+    id: 'home-governability',
     route: '/game/home',
-    target: 'chat',
-    text: ['Chat Global', 'Chat'],
+    text: 'Governabilidade',
+    closest: 'div.bg-surface-card',
+    placement: 'bottom',
+    title: 'Governabilidade',
+    body: 'Esta barra mostra a estabilidade do seu governo. Ela sobe ou desce conforme suas políticas e decisões.',
+  },
+  {
+    id: 'home-stats',
+    route: '/game/home',
+    text: 'ESTATÍSTICAS MUNDIAIS',
+    closest: 'div.bg-surface-card',
+    placement: 'bottom',
+    title: 'Estatísticas mundiais',
+    body: 'Dinheiro, população, países ativos e edifícios no mundo inteiro.',
+  },
+  {
+    id: 'home-config',
+    route: '/game/home',
+    selector: 'a[href="/game/configuracoes"]',
+    placement: 'bottom',
+    title: 'Atalho para Configurações',
+    body: 'Aqui você abre as Configurações para trocar fotos, nome do líder, biografia, hino e senha. Não esqueça de clicar em "Salvar Todas as Alterações".',
+  },
+  {
+    id: 'home-briefing',
+    route: '/game/home',
+    text: 'Briefing',
+    closest: 'div.flex.flex-col',
+    placement: 'bottom',
+    title: 'Briefing',
+    body: 'Aqui chegam as notificações do seu país: guerras, propostas diplomáticas, leis e avisos. Clique em "Ver Todas" para abrir o histórico.',
+  },
+  {
+    id: 'home-chat',
+    route: '/game/home',
+    text: 'Chat Global',
+    closest: 'div.flex.flex-col',
     placement: 'top',
     title: 'Chat global',
-    body: 'Aqui todos os jogadores conversam. Negocie alianças, provoque rivais ou peça ajuda. A diplomacia começa neste chat.',
+    body: 'Converse com todos os líderes do mundo. Negocie alianças, tire dúvidas ou provoque os rivais.',
   },
   {
-    id: 'chat-send',
+    id: 'home-wars',
     route: '/game/home',
-    target: 'chat-input',
-    selector: 'input[placeholder*="ensagem" i]',
-    closest: 'div',
+    text: 'Minhas Guerras Ativas',
+    closest: 'div.flex.flex-col',
     placement: 'top',
-    advanceOn: 'submit',
-    title: 'Envie sua primeira mensagem',
-    body: 'Escreva um oi para o mundo e envie. Pode ser qualquer coisa.',
-    hint: '✍️ Digite uma mensagem e envie para continuar',
-  },
-  {
-    id: 'home-wars', // (CONFIRMAR)
-    route: '/game/home',
-    target: 'home-wars',
-    text: ['Guerras', 'Guerra'],
-    placement: 'top',
-    title: 'Guerras em andamento',
-    body: 'Aqui aparecem os conflitos ativos no mundo. Fique de olho: uma guerra pode mudar o equilíbrio de poder.',
-  },
-  openMenuStep('open-menu', 'Toque no botão destacado para ver todas as áreas do jogo.'),
-  {
-    id: 'menu-home', // (CONFIRMAR)
-    target: 'nav-home',
-    text: ['Início', 'Home'],
-    closest: 'a, button',
-    placement: 'right',
-    title: 'Voltar para a home',
-    body: 'Por este item do menu você sempre volta para a tela inicial, de qualquer lugar do jogo.',
+    title: 'Guerras ativas',
+    body: 'Aqui aparecem as guerras em que você está envolvido. Clique em "Ver Todas" para ir à página de guerra.',
   },
 
-  // ───────────────────────── MAPA ─────────────────────────
+  // Home -> ONU (Principal)
+  openMenuStep('/game/home', 'onu'),
+  goToPageStep('/game/home', '/game/onu', 'NAÇÕES UNIDAS', 'ONU', 'onu'),
+
+  // ───────────────────────── ONU (Principal) ─────────────────────────
   {
-    id: 'go-map', // (CONFIRMAR o nome no menu)
-    target: 'nav-mapa',
-    text: ['Mapa Mundial', 'Mapa'],
-    closest: 'a, button',
-    placement: 'right',
-    advanceOn: 'click',
-    goTo: '/game/mapa',
-    title: 'Vamos ao Mapa',
-    body: 'Toque em Mapa para ver o mundo inteiro.',
+    id: 'onu-header',
+    route: '/game/onu',
+    selector: 'h1',
+    placement: 'bottom',
+    title: 'Assembleia Geral da ONU',
+    body: 'Aqui ficam as resoluções em votação e as últimas encerradas. Todos os países podem votar.',
   },
   {
+    id: 'onu-council',
+    route: '/game/onu',
+    text: 'CONSELHO DE SEGURANÇA',
+    closest: 'div[class*="bg-[#0B1220]"]',
+    placement: 'bottom',
+    title: 'Conselho de Segurança',
+    body: 'Os membros do conselho têm poder de veto em resoluções. O administrador pode gerenciar os membros.',
+  },
+  {
+    id: 'onu-propose',
+    route: '/game/onu',
+    text: 'Propor Nova Resolução',
+    closest: 'button',
+    placement: 'bottom',
+    title: 'Propor nova resolução',
+    body: 'Clique aqui para propor uma nova resolução à Assembleia Geral.',
+  },
+  {
+    id: 'onu-list',
+    route: '/game/onu',
+    text: 'EM VOTAÇÃO',
+    closest: 'div.flex.flex-col',
+    placement: 'bottom',
+    title: 'Resoluções em votação',
+    body: 'Veja o tempo restante e a contagem de votos a favor, contra e abstenções.',
+  },
+
+  // ONU -> Mapa (World)
+  openMenuStep('/game/onu', 'mapa'),
+  goToPageStep('/game/onu', '/game/mapa', 'MAPA', 'Mapa', 'mapa'),
+
+  // ───────────────────────── MAPA (World) ─────────────────────────
+  {
     id: 'map-overview',
-    selector: '.flex-1.h-full.relative',
+    route: '/game/mapa',
+    selector: '.leaflet-container',
     placement: 'bottom',
     title: 'O mapa regional',
     body: 'Cada cor é um país. Toque numa região para ver a quem ela pertence. Arraste e dê zoom para explorar.',
   },
   {
-    id: 'map-header',
-    selector: 'header[class*="pointer-events-none"]',
-    placement: 'bottom',
-    title: 'Estado e região selecionados',
-    body: 'Ao tocar no mapa, aqui aparecem o país e a região escolhidos. Toque no nome para abrir a página dele.',
-  },
-  {
     id: 'map-filter-button',
-    text: 'Filtro',
-    closest: 'button',
+    route: '/game/mapa',
+    selector: 'button:has(span[class*="writing-mode"])',
     placement: 'right',
     advanceOn: 'click',
     title: 'Abra o painel de filtros',
@@ -152,145 +217,155 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'map-search',
-    selector: 'input[placeholder*="Buscar" i]',
+    route: '/game/mapa',
+    selector: 'input[placeholder*="Buscar"]',
     placement: 'bottom',
     title: 'Busca por país ou capital',
-    body: 'Digite o nome de um país ou de uma capital para achá-lo rápido.',
+    body: 'Digite o nome de um país ou de uma capital (ex.: Brasil) para achá-lo rápido.',
   },
   {
     id: 'map-filters',
-    text: 'Terreno',
-    closest: '.rounded-lg',
+    route: '/game/mapa',
+    text: 'Bioma',
+    closest: 'div.border',
     placement: 'right',
     title: 'Filtros avançados',
     body: 'Filtre por terreno, status (jogador ou NPC, online ou offline), relações diplomáticas e acordos internacionais. O mapa destaca só o que combina.',
   },
   {
-    id: 'map-results',
-    text: 'Resultados',
-    closest: 'p',
-    placement: 'right',
-    title: 'Lista de países',
-    body: 'Abaixo ficam os países que combinam com o filtro, com bandeira, capital e se o jogador está online. Toque em um para selecioná-lo no mapa.',
+    id: 'map-select',
+    route: '/game/mapa',
+    selector: '.leaflet-container',
+    advanceOn: 'click',
+    title: 'Selecione uma região',
+    body: 'Clique em uma região no mapa, por exemplo o Brasil, para selecioná-la.',
   },
   {
-    id: 'map-back',
-    text: 'Voltar',
-    closest: 'a',
-    placement: 'left',
-    advanceOn: 'click',
-    goTo: '/game/home',
-    title: 'Volte ao jogo',
-    body: 'Toque em Voltar para sair do mapa.',
+    id: 'map-card',
+    route: '/game/mapa',
+    selector: 'div.fixed.bottom-0',
+    placement: 'top',
+    title: 'Estado e região selecionados',
+    body: 'Aqui aparecem o país e a região escolhidos. Toque nos nomes para abrir a página deles.',
   },
 
-  // ───────────────────────── MERCADO ─────────────────────────
-  openMenuStep('open-menu-market'),
+  // Mapa -> Ranking (World)
+  openMenuStep('/game/mapa', 'ranking'),
+  goToPageStep('/game/mapa', '/game/rankings', 'RANKING', 'Ranking', 'ranking'),
+
+  // ───────────────────────── RANKING (World) ─────────────────────────
   {
-    id: 'go-market', // (CONFIRMAR o nome no menu)
-    target: 'nav-mercado',
-    text: 'Mercado',
-    closest: 'a, button',
-    placement: 'right',
-    advanceOn: 'click',
-    goTo: '/game/mercado',
-    title: 'Vamos ao Mercado',
-    body: 'Aqui você compra e vende recursos e equipamentos com outros países. Toque em Mercado.',
+    id: 'ranking-header',
+    route: '/game/rankings',
+    selector: 'h1',
+    placement: 'bottom',
+    title: 'Ranking global',
+    body: 'Aqui você compara países em economia, população, forças armadas, edifícios, etc.',
   },
   {
+    id: 'ranking-intro',
+    route: '/game/rankings',
+    selector: 'main',
+    title: 'Como funciona',
+    body: 'Escolha uma categoria e uma métrica para ver o ranking dos países. Clique em "Atualizar" para recarregar os dados.',
+  },
+
+  // Ranking -> Mercado (World)
+  openMenuStep('/game/rankings', 'mercado'),
+  goToPageStep('/game/rankings', '/game/mercado', 'COMERCIO', 'Comércio', 'mercado'),
+
+  // ───────────────────────── MERCADO (World) ─────────────────────────
+  {
     id: 'market-intro',
-    text: 'Mercado Global',
-    closest: '.justify-between',
-    placement: 'bottom',
+    route: '/game/mercado',
+    selector: 'main',
     title: 'Mercado global',
-    body: 'Todas as ofertas dos jogadores aparecem aqui. No botão ao lado você vê o histórico das suas transações.',
+    body: 'Aqui ficam as ofertas de compra e venda de recursos e equipamentos entre os países.',
   },
   {
     id: 'market-tabs',
-    text: 'Minhas Ofertas',
-    closest: '.border-b',
+    route: '/game/mercado',
+    text: ['Minhas Ofertas', 'Ofertas', 'Mercado Global'],
+    closest: 'div.border-b',
     placement: 'bottom',
-    title: 'Comprar ou acompanhar suas ofertas',
-    body: 'Em Comprar você vê as ofertas dos outros países. Em Minhas Ofertas você acompanha e cancela o que colocou à venda.',
+    title: 'Ofertas e suas ofertas',
+    body: 'Acompanhe o que está à venda e veja as suas próprias ofertas para cancelar quando quiser.',
   },
   {
-    id: 'market-filters',
-    selector: '.flex-wrap.z-20',
-    placement: 'bottom',
-    title: 'Filtros do mercado',
-    body: 'Filtre por categoria (recursos ou equipamentos) e por item, para achar exatamente o que precisa.',
-  },
-  {
-    id: 'market-buy',
-    text: 'DISP:',
-    closest: '.bg-surface-card',
+    id: 'market-publish',
+    route: '/game/mercado',
+    text: ['Criar Oferta de Venda', 'Publicar', 'Nova Oferta'],
+    closest: 'button',
     placement: 'top',
-    advanceOn: 'submit',
-    submitButton: 'Comprar',
-    title: 'Compre um recurso',
-    body: 'Cada oferta mostra o país vendedor, o preço por unidade e a quantidade disponível. Digite uma quantidade pequena e toque em Comprar. Se não houver ofertas agora, pule este passo.',
-    hint: '🛒 Digite uma quantidade e toque em Comprar',
-  },
-  {
-    id: 'market-sell',
-    text: 'Criar Oferta de Venda',
-    closest: '.mt-4',
-    placement: 'top',
-    advanceOn: 'submit',
-    submitButton: 'Publicar',
-    title: 'Venda um recurso',
-    body: 'Escolha o item, a quantidade (o botão MAX usa tudo o que você tem) e o preço por unidade. Preencha e toque em Publicar. Se não tiver estoque, pule este passo.',
-    hint: '💰 Preencha quantidade e preço e toque em Publicar',
+    title: 'Publique uma oferta',
+    body: 'Escolha o item, a quantidade e o preço por unidade. Clique em Publicar para colocar a oferta no mercado.',
   },
 
-  // ───────────────────────── ESTADO: PARLAMENTO ─────────────────────────
-  openMenuStep('open-menu-parliament'),
+  // Mercado -> Perfil do Estado (State)
+  openMenuStep('/game/mercado', 'state'),
+  goToPageStep('/game/mercado', '/game/state', 'PERFIL', 'Perfil do Estado', 'state'),
+
+  // ───────────────────────── PERFIL DO ESTADO (State) ─────────────────────────
   {
-    id: 'go-parliament',
-    target: 'nav-parlamento',
-    selector: 'a[href$="/parlamento"]',
-    text: 'Parlamento',
-    closest: 'a, button',
-    placement: 'right',
-    advanceOn: 'click',
-    goTo: '/game/parlamento',
-    title: 'Vá ao Parlamento',
-    body: 'É aqui que você propõe leis, declara guerra e muda o rumo do país. Toque em Parlamento.',
+    id: 'state-intro',
+    route: '/game/state',
+    text: 'Sobre a Nação',
+    closest: 'div[class*="bg-[#0B1220]"]',
+    placement: 'bottom',
+    title: 'Perfil do Estado',
+    body: 'Aqui você vê a biografia e os dados principais do seu país, como líder, regime, população e economia.',
   },
   {
+    id: 'state-regions',
+    route: '/game/state',
+    text: 'REGIÕES',
+    closest: 'div.flex.flex-col',
+    placement: 'bottom',
+    title: 'Regiões do país',
+    body: 'As regiões do seu país. Clique em uma para ver os detalhes, terreno e edifícios.',
+  },
+  {
+    id: 'state-parliament',
+    route: '/game/state',
+    selector: 'a[href="/game/parlamento"]',
+    placement: 'bottom',
+    advanceOn: 'click',
+    goTo: '/game/parlamento',
+    title: 'Parlamento Nacional',
+    body: 'Toque aqui para abrir o Parlamento: leis, construções e eleições.',
+  },
+
+  // ───────────────────────── PARLAMENTO ─────────────────────────
+  {
     id: 'parliament-system',
+    route: '/game/parlamento',
     text: 'Sistema:',
-    closest: '.rounded-xl',
+    closest: 'div.rounded-xl',
     placement: 'bottom',
     title: 'O regime do seu país',
     body: 'O sistema de governo define como as leis passam: em democracias há votação, em regimes autoritários as leis valem na hora.',
   },
   {
-    id: 'seats',
+    id: 'parliament-seats',
+    route: '/game/parlamento',
     text: 'Composição da Casa',
-    closest: '.bg-surface-card',
+    closest: 'div.bg-surface-card',
     placement: 'top',
     title: 'Quem manda no parlamento',
     body: 'Cada ponto é um assento. Verde é a sua coalizão, vermelho é a oposição. Com maioria, suas leis passam livremente.',
   },
   {
-    id: 'timer',
+    id: 'parliament-elections',
+    route: '/game/parlamento',
     text: 'Próxima Eleição',
-    closest: '.rounded-lg',
+    closest: 'div.rounded-lg',
     placement: 'bottom',
-    title: 'Eleições a cada 6 horas',
+    title: 'Eleições',
     body: 'Em democracias o parlamento é renovado periodicamente, e o resultado muda quem tem maioria.',
   },
   {
-    id: 'election-history',
-    text: 'Ver Histórico de Eleições',
-    closest: 'button',
-    placement: 'top',
-    title: 'Histórico de eleições',
-    body: 'Consulte os resultados anteriores: assentos da coalizão e da oposição em cada eleição.',
-  },
-  {
-    id: 'propose-law',
+    id: 'parliament-propose',
+    route: '/game/parlamento',
     text: '+ Propor Lei',
     closest: 'button',
     placement: 'left',
@@ -298,105 +373,247 @@ export const TOUR_STEPS: TourStep[] = [
     body: 'Imprimir dinheiro, mudar impostos, criar regiões, declarar guerra... tudo começa por este botão.',
   },
 
-  // ───────────────────────── ESTADO: ARMAZÉM ─────────────────────────
-  openMenuStep('open-menu-storage'),
+  // Parlamento -> Políticas (State)
+  openMenuStep('/game/parlamento', 'politicas'),
+  goToPageStep('/game/parlamento', '/game/politicas', 'POLÍTICAS', 'Políticas', 'politicas'),
+
+  // ───────────────────────── POLÍTICAS (State) ─────────────────────────
   {
-    id: 'go-storage', // (CONFIRMAR o nome no menu)
-    target: 'nav-armazem',
-    text: ['Armazém', 'Armazem'],
-    closest: 'a, button',
-    placement: 'right',
-    advanceOn: 'click',
-    goTo: '/game/armazem',
-    title: 'Vá ao Armazém',
-    body: 'Aqui fica tudo o que você tem guardado. Toque em Armazém.',
-  },
-  {
-    id: 'storage-resources',
-    selector: '.grid.grid-cols-2',
+    id: 'politicas-header',
+    route: '/game/politicas',
+    selector: 'h1',
     placement: 'bottom',
-    title: 'Seus recursos',
-    body: 'Dinheiro, ouro, ferro, aço, petróleo, carvão, madeira, urânio, comida e energia. É o seu estoque nacional.',
+    title: 'Políticas Nacionais',
+    body: 'Aqui ficam as políticas ativas da sua nação, separadas por categoria: Governo, Sociedade, Lei e Ordem, Economia e Internacional.',
   },
   {
-    id: 'storage-military',
-    text: 'EQUIPAMENTOS MILITARES',
-    closest: 'div',
-    placement: 'top',
-    title: 'Equipamentos militares',
-    body: 'Munição, tanques, aeronaves, artilharia, helicópteros, drones, mísseis e ogivas. Tudo o que você pode mandar para a guerra.',
+    id: 'politicas-create',
+    route: '/game/politicas',
+    selector: 'a[href="/game/politica/create"]',
+    placement: 'bottom',
+    title: 'Crie sua primeira política',
+    body: 'Clique em "Criar Nova Política". Escolha a categoria Governo, um título, descrição e imagem. Depois marque "Representação" e coloque 90 (Democracia) ou -90 (Autocracia).',
+  },
+  {
+    id: 'politicas-categories',
+    route: '/game/politicas',
+    text: 'Governo',
+    closest: 'section',
+    placement: 'bottom',
+    title: 'Categorias de políticas',
+    body: 'As políticas são agrupadas por área. Use as categorias para organizar o que você já aprovou.',
   },
 
-  // ───────────────────────── ESTADO: EXÉRCITO ─────────────────────────
-  openMenuStep('open-menu-army'),
+  // Políticas -> Ideologia (State)
+  openMenuStep('/game/politicas', 'ideologia'),
+  goToPageStep('/game/politicas', '/game/ideologia', 'IDEOLOGIA', 'Ideologia', 'ideologia'),
+
+  // ───────────────────────── IDEOLOGIA (State) ─────────────────────────
   {
-    id: 'go-army', // (CONFIRMAR o nome no menu)
-    target: 'nav-exercito',
-    text: ['Exército', 'Exercito'],
-    closest: 'a, button',
-    placement: 'right',
-    advanceOn: 'click',
-    goTo: '/game/exercito',
-    title: 'Vá ao Exército',
-    body: 'Aqui você recruta e gerencia as forças armadas. Toque em Exército.',
+    id: 'ideologia-header',
+    route: '/game/ideologia',
+    selector: 'h1',
+    placement: 'bottom',
+    title: 'Perfil Ideológico',
+    body: 'Os 12 eixos que definem a ideologia do seu país. As políticas aprovadas deslocam esses eixos.',
   },
   {
-    id: 'army-banner',
-    text: 'Comando Militar',
-    closest: '.relative',
+    id: 'ideologia-grid',
+    route: '/game/ideologia',
+    selector: 'main',
+    title: 'Os eixos ideológicos',
+    body: 'Cada barra vai de -100 (esquerda) a +100 (direita). O centro é o equilíbrio.',
+  },
+
+  // Ideologia -> War (War)
+  openMenuStep('/game/ideologia', 'war'),
+  goToPageStep('/game/ideologia', '/game/war', 'WARS', 'Guerras', 'war'),
+
+  // ───────────────────────── WAR (War) ─────────────────────────
+  {
+    id: 'war-header',
+    route: '/game/war',
+    text: 'GUERRA',
+    closest: 'div.flex',
     placement: 'bottom',
-    title: 'Comando militar',
+    title: 'Guerras',
+    body: 'Aqui ficam as suas guerras e as guerras do mundo. Você pode atacar, propor paz e gerenciar aliados.',
+  },
+  {
+    id: 'war-card',
+    route: '/game/war',
+    selector: 'article',
+    placement: 'bottom',
+    title: 'Guerra ativa',
+    body: 'Neste card você vê o dano dos dois lados, os participantes, e pode clicar em "Atacar" para enviar tropas.',
+  },
+  {
+    id: 'war-aliados',
+    route: '/game/war',
+    text: 'Ver aliados',
+    closest: 'button',
+    placement: 'bottom',
+    title: 'Aliados',
+    body: 'Clique em "Ver aliados" para ver e convidar aliados para a guerra.',
+  },
+  {
+    id: 'war-attack',
+    route: '/game/war',
+    text: 'Atacar',
+    closest: 'button',
+    placement: 'top',
+    title: 'Atacar',
+    body: 'Clique em "Atacar" para abrir o modal de ataque e escolher as unidades.',
+  },
+
+  // War -> Exército (War)
+  openMenuStep('/game/war', 'exercito'),
+  goToPageStep('/game/war', '/game/exercito', 'EXÉRCITO', 'Exército', 'exercito'),
+
+  // ───────────────────────── EXÉRCITO (War) ─────────────────────────
+  {
+    id: 'exercito-header',
+    route: '/game/exercito',
+    text: 'Comando Militar',
+    closest: 'div.relative',
+    placement: 'bottom',
+    title: 'Comando Militar',
     body: 'O banner do exército é escolhido por você em Configurações.',
   },
   {
-    id: 'army-card',
-    text: 'Custo unitário:',
-    closest: '.bg-surface-card',
-    placement: 'top',
+    id: 'exercito-card',
+    route: '/game/exercito',
+    text: 'Custo unitário',
+    closest: 'div[class*="bg-[#0B1220]"]',
+    placement: 'bottom',
     title: 'Recrutando tropas',
     body: 'Cada unidade mostra quantas você tem, o custo e a manutenção. Use o + verde para contratar e o − vermelho para dispensar. Algumas exigem prédios: se aparecer "Requer", construa antes.',
   },
-
-  // ───────────────────────── ESTADO: ECONOMIA ─────────────────────────
-  openMenuStep('open-menu-eco'),
   {
-    id: 'go-eco', // (CONFIRMAR o nome no menu)
-    target: 'nav-economia',
-    text: ['Economia', 'Eco'],
-    closest: 'a, button',
-    placement: 'right',
-    advanceOn: 'click',
-    goTo: '/game/eco',
-    title: 'Vá à Economia',
-    body: 'Por último, as finanças da sua nação. Toque em Economia.',
-  },
-  {
-    id: 'eco-resources',
-    text: 'Recursos',
-    closest: '.rounded-lg',
+    id: 'exercito-upgrade',
+    route: '/game/exercito',
+    text: 'Sup. Tecnológica',
+    closest: 'div',
     placement: 'bottom',
-    title: 'Recursos e produção',
-    body: 'Seu estoque atual. O relógio ao lado mostra quando acontece a próxima rodada de produção da economia.',
+    title: 'Upgrade de Tecnologia',
+    body: 'Aqui você melhora o nível tecnológico da unidade, aumentando o dano.',
+  },
+
+  // Exército -> Feed (Global Feed)
+  openMenuStep('/game/exercito', 'feed'),
+  goToPageStep('/game/exercito', '/game/feed', 'NEWS', 'Global Feed', 'feed'),
+
+  // ───────────────────────── FEED (Global Feed) ─────────────────────────
+  {
+    id: 'feed-header',
+    route: '/game/feed',
+    selector: 'main',
+    title: 'Global Feed',
+    body: 'Aqui ficam os artigos e notícias do mundo. Todos podem ler, votar e comentar.',
   },
   {
-    id: 'eco-indicators',
-    text: 'IDH',
-    closest: '.grid',
+    id: 'feed-write',
+    route: '/game/feed',
+    text: ['Escrever', 'Novo Artigo', 'Publicar Artigo', 'Criar Artigo'],
+    closest: 'button, a',
+    placement: 'bottom',
+    title: 'Escrever novo artigo',
+    body: 'Clique aqui para escrever um novo artigo para o mundo todo ver.',
+  },
+
+  // Feed -> Orçamento (Economy)
+  openMenuStep('/game/feed', 'orcamento'),
+  goToPageStep('/game/feed', '/game/orcamento', 'ORÇAMENTO', 'Orçamento', 'orcamento'),
+
+  // ───────────────────────── ORÇAMENTO (Economy) ─────────────────────────
+  overview(
+    '/game/orcamento',
+    'orcamento-header',
+    'Orçamento',
+    'Aqui você valida receitas, despesas, consumo e produção de todos os recursos do seu país.',
+  ),
+  {
+    id: 'orcamento-resources',
+    route: '/game/orcamento',
+    text: 'Utilização de Recursos',
+    closest: 'div.rounded-lg',
     placement: 'top',
-    title: 'Indicadores da nação',
-    body: 'IDH, crescimento da população, inflação e poluição. Poluição alta reduz a produção e o lucro.',
+    title: 'Utilização de recursos',
+    body: 'Veja a produção e o consumo de cada recurso por turno.',
+  },
+
+  // Orçamento -> Controle (Economy)
+  openMenuStep('/game/orcamento', 'controle'),
+  goToPageStep('/game/orcamento', '/game/eco', 'CONTROLE', 'Controle', 'controle'),
+
+  // ───────────────────────── CONTROLE (Economy) ─────────────────────────
+  {
+    id: 'controle-header',
+    route: '/game/eco',
+    text: 'CONTROLE DE RECURSOS',
+    closest: 'div.flex',
+    placement: 'bottom',
+    title: 'Controle de recursos',
+    body: 'Gerencie o armazém, os equipamentos militares e as construções do seu país.',
   },
   {
-    id: 'eco-terrain',
-    text: 'TERRENO NACIONAL',
-    closest: '.rounded-lg',
-    placement: 'top',
-    title: 'Terreno e recursos',
-    body: 'O terreno do seu país define quais recursos você consegue explorar.',
+    id: 'controle-build',
+    route: '/game/eco',
+    text: 'CONSTRUIR EDIFÍCIO',
+    closest: 'button',
+    placement: 'bottom',
+    title: 'Construir Edifício',
+    body: 'Clique aqui para construir edifícios nas suas regiões.',
   },
+  {
+    id: 'controle-demolish',
+    route: '/game/eco',
+    text: 'DEMOLIR EDIFÍCIOS',
+    closest: 'button',
+    placement: 'bottom',
+    title: 'Demolir Edifícios',
+    body: 'Clique aqui para demolir edifícios sem reembolso.',
+  },
+
+  // Controle -> Home -> Configurações (extra)
+  openMenuStep('/game/eco', 'home'),
+  goToPageStep('/game/eco', '/game/home', 'HOME', 'Home', 'home'),
+
+  {
+    id: 'go-config',
+    route: '/game/home',
+    selector: 'a[href="/game/configuracoes"]',
+    placement: 'bottom',
+    advanceOn: 'click',
+    goTo: '/game/configuracoes',
+    title: 'Vamos às Configurações',
+    body: 'Toque no cartão Configurações para abrir a página.',
+  },
+
+  // ───────────────────────── CONFIGURAÇÕES ─────────────────────────
+  {
+    id: 'config-header',
+    route: '/game/configuracoes',
+    text: 'CONFIGURAÇÕES',
+    closest: 'div.flex',
+    placement: 'bottom',
+    title: 'Configurações',
+    body: 'Aqui você altera fotos, nome do líder, biografia, hino e senha do país.',
+  },
+  {
+    id: 'config-save',
+    route: '/game/configuracoes',
+    text: 'Salvar Todas as Alterações',
+    closest: 'button',
+    placement: 'top',
+    title: 'Salvar alterações',
+    body: 'Sempre que alterar algo, clique em "Salvar Todas as Alterações" para confirmar.',
+  },
+
+  // ───────────────────────── FIM ─────────────────────────
   {
     id: 'done',
-    title: 'Tudo pronto, comandante! 🎖️',
-    body: 'Primeira missão sugerida: monte sua economia, ajuste os impostos e só depois pense em guerra. Você pode rever este tour quando quiser.',
+    title: 'Tudo pronto, comandante!',
+    body: 'Você já conhece o painel, o mapa, o mercado, a ONU, as políticas, o parlamento e a guerra. Bom jogo, líder!',
   },
 ]

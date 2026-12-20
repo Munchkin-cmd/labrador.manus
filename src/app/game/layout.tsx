@@ -2,6 +2,7 @@
 
 import Header from '@/components/layout/Header'
 import FireworksBackground from '@/components/layout/FireworksBackground'
+import GameTour from '@/components//tour/GameTour'
 
 export default function GameLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -16,6 +17,7 @@ export default function GameLayout({ children }: { children: React.ReactNode }) 
           {children}
         </div>
       </main>
+      <GameTour />
     </div>
   )
 }
