@@ -45,7 +45,7 @@ function different(base: number, final: number) {
 export default function ControlePage() {
   const { economy, buildings, countryData, economyRpc, regions, catalog, loading, error, getBuildingPreview, buildBuilding, demolishBuilding } = useEco()
   const [military, setMilitary] = useState<any>(null)
-  const [timeLeft, setTimeLeft] = useState('05:00')
+  const [timeLeft, setTimeLeft] = useState('15:00')
 
   const [showBuildModal, setShowBuildModal] = useState(false)
   const [selectedRegionId, setSelectedRegionId] = useState('')
@@ -74,7 +74,7 @@ export default function ControlePage() {
     const updateTimer = () => {
       const now = new Date()
       const secondsIntoHour = now.getMinutes() * 60 + now.getSeconds()
-      const cycleDuration = 5 * 60
+      const cycleDuration = 15 * 60
       const secondsLeft = cycleDuration - (secondsIntoHour % cycleDuration)
       const mins = Math.floor(secondsLeft / 60)
       const secs = secondsLeft % 60
