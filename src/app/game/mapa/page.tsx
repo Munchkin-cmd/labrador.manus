@@ -32,6 +32,39 @@ function isValidEmoji(value?: string | null): boolean {
   return /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(value)
 }
 
+// ✅ FIX: tipo de relação canônico, alinhado com a página do país
+type RelationStatus = 'ally' | 'friend' | 'neutral' | 'enemy'
+
+interface DiplomacyInfo {
+  relation: RelationStatus
+  hasEmbassy: boolean
+  sanctions: boolean
+  trade: boolean
+}
+
+// ✅ FIX: normaliza a relação usando `status` (fonte de verdade) primeiro,
+// com fallback para `relation_score` usando thresholds CORRIGIDOS.
+// Antes estava invertido (80+ = friend, 50+ = ally).
+function normalizeRelation(status: string | null, score: number): RelationStatus {
+  const s = (status ?? '').toLowerCase().trim()
+
+  // 1) status é a fonte de verdade (mesma que a página do país lê)
+  if (s === 'ally' || s === 'alliance' || s === 'aliado' || s === 'alianca' || s === 'aliança') {
+    return 'ally'
+  }
+  if (s === 'friend' || s === 'amigo') return 'friend'
+  if (s === 'enemy' || s === 'hostile' || s === 'war' || s === 'inimigo' || s === 'guerra') {
+    return 'enemy'
+  }
+  if (s === 'neutral' || s === 'neutro') return 'neutral'
+
+  // 2) fallback: score com thresholds CORRIGIDOS (80+ = ally, 50–79 = friend)
+  if (score >= 80) return 'ally'
+  if (score >= 50) return 'friend'
+  if (score <= -50) return 'enemy'
+  return 'neutral'
+}
+
 interface CountryInfo {
   id: number
   name: string
@@ -56,13 +89,6 @@ interface RegionMapInfo {
   biome: string | null
   relief: string | null
   is_coast: boolean | null
-}
-
-interface DiplomacyInfo {
-  relation: 'enemy' | 'neutral' | 'ally' | 'friend' | 'none'
-  hasEmbassy: boolean
-  sanctions: boolean
-  trade: boolean
 }
 
 export default function MapaTestPage() {
@@ -118,25 +144,26 @@ export default function MapaTestPage() {
       if (myCountry?.id) {
         const { data: dData } = await supabase
           .from('diplomacy')
-          .select('country_a_id, country_b_id, relation_score, status, sanctions_active, has_embassy, trade_agreement')
+          .select(
+            'country_a_id, country_b_id, relation_score, status, sanctions_active, has_embassy, trade_agreement',
+          )
           .or(`country_a_id.eq.${myCountry.id},country_b_id.eq.${myCountry.id}`)
 
         const dMap: Record<number, DiplomacyInfo> = {}
 
         dData?.forEach((d: any) => {
           const otherId = d.country_a_id === myCountry.id ? d.country_b_id : d.country_a_id
-          const score = d.relation_score || 0
-
-          let rel: DiplomacyInfo['relation'] = 'neutral'
-          if (score >= 80) rel = 'friend'
-          else if (score >= 50) rel = 'ally'
-          else if (score <= -50) rel = 'enemy'
+          const score = Number(d.relation_score ?? 0)
 
           dMap[otherId] = {
-            relation: rel,
-            hasEmbassy: d.has_embassy,
-            sanctions: d.sanctions_active,
-            trade: d.trade_agreement,
+            // ✅ FIX: status é a fonte de verdade; score só como fallback
+            relation: normalizeRelation(d.status, score),
+            hasEmbassy: Boolean(d.has_embassy),
+            // ✅ NOTA: sanctions_active é mútuo por design no schema
+            // (um booleano por par — sem direção "quem sancionou quem").
+            // Então "eu sancionei" == "fui sancionado" == sanctions_active = true.
+            sanctions: Boolean(d.sanctions_active),
+            trade: Boolean(d.trade_agreement),
           }
         })
         setDiplomacyMap(dMap)
@@ -223,6 +250,7 @@ export default function MapaTestPage() {
       }
 
       if (filterRelation.length > 0) {
+        // ✅ FIX: currentRel agora vem do normalizeRelation (status-first)
         const currentRel = d?.relation || 'neutral'
         if (!filterRelation.includes(currentRel)) return false
       }
@@ -231,7 +259,12 @@ export default function MapaTestPage() {
         const hasEmbassy = d?.hasEmbassy || false
         const hasTrade = d?.trade || false
         const isSanctioned = d?.sanctions || false
-        const hasNoRelations = !hasEmbassy && !hasTrade && !isSanctioned
+        const currentRel = d?.relation || 'neutral'
+
+        // ✅ FIX: "Sem Relações" agora exige relation === 'neutral' também
+        // (antes contava inimigo sem embaixada/comércio/sanção como "sem relações")
+        const hasNoRelations =
+          currentRel === 'neutral' && !hasEmbassy && !hasTrade && !isSanctioned
 
         const matchIntl =
           (filterIntl.includes('embassy') && hasEmbassy) ||
@@ -491,8 +524,8 @@ export default function MapaTestPage() {
               active={filterRelation}
               setActive={setFilterRelation}
               options={[
-                { label: 'Amigo', value: 'friend' },
                 { label: 'Aliado', value: 'ally' },
+                { label: 'Amigo', value: 'friend' },
                 { label: 'Neutro', value: 'neutral' },
                 { label: 'Inimigo', value: 'enemy' },
               ]}

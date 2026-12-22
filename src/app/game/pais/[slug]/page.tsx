@@ -10,7 +10,8 @@ import {
   ArrowLeft, Shield, Landmark, Flag, Crown, X,
   Package, Swords, Ban, FileText,
   Mail, ArrowRightLeft, Activity, Coins, ThumbsUp, Image as ImageIcon,
-  ChevronDown, ChevronUp, Music
+  ChevronDown, ChevronUp, Music,
+  Handshake, // ✅ FIX: novo ícone para o bloco de aliados
 } from 'lucide-react'
 import { formatMoney, formatNumber } from '@/utils/format'
 
@@ -24,6 +25,23 @@ type CountryInfo = {
   name: string
   flag_emoji: string
   slug: string | null
+}
+
+// ✅ FIX: normalização de relação — status é fonte de verdade,
+// score só como fallback (thresholds corrigidos: 80+ = ally).
+// Idêntico ao State e ao filtro do mapa.
+type RelationStatus = 'ally' | 'friend' | 'neutral' | 'enemy'
+
+function normalizeRelation(status: string | null, score: number): RelationStatus {
+  const s = (status ?? '').toLowerCase().trim()
+  if (s === 'ally' || s === 'alliance' || s === 'aliado' || s === 'alianca' || s === 'aliança') return 'ally'
+  if (s === 'friend' || s === 'amigo') return 'friend'
+  if (s === 'enemy' || s === 'hostile' || s === 'war' || s === 'inimigo' || s === 'guerra') return 'enemy'
+  if (s === 'neutral' || s === 'neutro') return 'neutral'
+  if (score >= 80) return 'ally'
+  if (score >= 50) return 'friend'
+  if (score <= -50) return 'enemy'
+  return 'neutral'
 }
 
 const DIPLOMATIC_MESSAGES = [
@@ -131,10 +149,16 @@ export default function PaisPage() {
 
         const regionIds = regionsData.map((r: any) => r.id)
         if (regionIds.length > 0) {
-          const { data: buildingsData } = await supabase.from('buildings').select('region_id, quantity').in('region_id', regionIds)
+          // ✅ FIX: seleciona is_built e filtra prédios prontos
+          // (antes contava em obra também e inflava o total de prédios)
+          const { data: buildingsData } = await supabase
+            .from('buildings')
+            .select('region_id, quantity, is_built')
+            .in('region_id', regionIds)
           if (buildingsData) {
             const count: Record<string, number> = {}
             buildingsData.forEach((b: any) => {
+              if (b.is_built !== true) return
               count[b.region_id] = (count[b.region_id] || 0) + (b.quantity || 1)
             })
             setBuildingsCount(count)
@@ -198,7 +222,12 @@ export default function PaisPage() {
         relsData.forEach((r: any) => {
           const isA = r.country_a_id === countryData.id
           const other = isA ? r.country_b : r.country_a
-          if (r.status === 'ally' || (r.relation_score ?? 0) >= 76) alliesList.push(other)
+          // ✅ FIX: normalizeRelation (status-first, thresholds corretos)
+          // Antes usava `status === 'ally' || relation_score >= 76` — o 76 divergia
+          // do State (80) e do mapa, causando "abri a página e virou aliado".
+          if (normalizeRelation(r.status, Number(r.relation_score ?? 0)) === 'ally') {
+            alliesList.push(other)
+          }
           if (r.sanctions_active) sanctionedList.push(other)
         })
       }
@@ -228,12 +257,12 @@ export default function PaisPage() {
       await supabase.from('country_messages').insert({ from_country: myCountry.id, to_country: country.id, content: msg.content, is_read: false })
 
       const currentScore = relation?.relation_score ?? 50
-      const newScore = Math.min(100, currentScore + msg.effect_relation)
+      const newScore = Math.max(0, Math.min(100, currentScore + msg.effect_relation))
       await supabase.from('diplomacy').upsert({
         country_a_id: Math.min(myCountry.id, country.id),
         country_b_id: Math.max(myCountry.id, country.id),
         relation_score: newScore, updated_at: new Date().toISOString(),
-      }, { onConflict: 'country_a_id, country_b_id' })
+      }, { onConflict: 'country_a_id,country_b_id' })
 
       const { data: fromCountry } = await supabase.from('countries').select('governability').eq('id', myCountry.id).single()
       if (fromCountry) {
@@ -339,7 +368,9 @@ export default function PaisPage() {
   const isOnline = Date.now() - lastLogin < 5 * 60 * 1000
   const roleLabel = country.is_active ? 'Jogador' : 'NPC'
 
-  const totalHabitantes = totalPop + totalBuildings
+  // ✅ FIX: habitantes = só população das regiões (não soma prédios)
+  // Antes: totalHabitantes = totalPop + totalBuildings → 3.000 + 37 = 3.037.
+  const totalHabitantes = totalPop
 
   const displayedRegions = expandedRegions ? regions : regions.slice(0, 1)
 
@@ -506,6 +537,9 @@ export default function PaisPage() {
               <TableRow label="Política de Guerra" value={country.war_policy || 'Não definida'} />
             </Section>
 
+            {/* ✅ FIX: Relações internacionais em blocos com chips (igual ao State)
+                - não trunca mais na borda
+                - "Sancionado" único (sanção é mútua no schema) */}
             <Section title={<span className="flex items-center gap-1.5"><Flag size={13} className="text-primary" /> RELAÇÕES INTERNACIONAIS</span>}>
               <TableRow label="Recomendação" value={
                 <button
@@ -516,12 +550,29 @@ export default function PaisPage() {
                   <ThumbsUp size={12} fill={hasRecommended ? 'currentColor' : 'none'} /> {country.recommendations_count ?? 0}
                 </button>
               } />
-              <TableRow label="Países Aliados" value={allies.map(a => a.name).join(', ') || 'Nenhum'} />
-              <TableRow label="Países Inimigos" value={enemies.map(e => e.name).join(', ') || 'Nenhum'} />
-              <TableRow label="Sanções Aplicadas" value={sanctioned.map(s => s.name).join(', ') || 'Nenhuma'} />
-              <TableRow label="Sanções Recebidas" value={sanctioned.map(s => s.name).join(', ') || 'Nenhuma'} />
               <TableRow label="Guerras Vencidas" value={warStats.wins} />
               <TableRow label="Guerras Perdidas" value={warStats.losses} />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
+                <DiplomacyBlock
+                  label="Aliados" icon={<Handshake size={12} className="text-primary" />}
+                  items={allies} empty="Nenhum aliado."
+                  itemClass="bg-[#101A2E] border border-[#1B2A44] hover:border-primary/50 hover:bg-primary/10"
+                  textClass="text-white/80 group-hover:text-primary"
+                />
+                <DiplomacyBlock
+                  label="Inimigos" icon={<Swords size={12} className="text-red-400" />}
+                  items={enemies} empty="Nenhum inimigo."
+                  itemClass="bg-red-500/10 border border-red-500/20 hover:border-red-500/50 hover:bg-red-500/20"
+                  textClass="text-red-400"
+                />
+                <DiplomacyBlock
+                  label="Sancionado" icon={<Ban size={12} className="text-yellow-400" />}
+                  items={sanctioned} empty="Nenhuma sanção."
+                  itemClass="bg-yellow-500/10 border border-yellow-500/20 hover:border-yellow-500/50 hover:bg-yellow-500/20"
+                  textClass="text-yellow-400"
+                />
+              </div>
             </Section>
 
             <Section title={<span className="flex items-center gap-1.5"><Coins size={13} className="text-primary" /> ECONOMIA</span>}>
@@ -791,15 +842,48 @@ function ActionButton({ icon, label, onClick, disabled }: { icon: React.ReactNod
   )
 }
 
+// ✅ FIX: TableRow sem truncate — quebra linha em vez de cortar na borda
 function TableRow({ label, value, bold, icon }: { label: string; value: React.ReactNode; bold?: boolean; icon?: React.ReactNode }) {
   return (
     <div className="flex text-[11px] border-b border-[#1B2A44] last:border-0">
-      <div className="w-[45%] bg-black/20 p-2 font-semibold text-white/60 flex items-center gap-1.5">
+      <div className="w-[45%] bg-black/20 p-2 font-semibold text-white/60 flex items-start gap-1.5 shrink-0">
         {label} {icon}
       </div>
-      <div className={`w-[55%] p-2 font-mono flex items-center truncate ${bold ? 'text-white font-bold bg-white/5' : 'text-white/80'}`}>
-        {value}
+      <div className={`w-[55%] p-2 font-mono flex items-start break-words whitespace-normal min-w-0 ${bold ? 'text-white font-bold bg-white/5' : 'text-white/80'}`}>
+        <span className="w-full">{value}</span>
       </div>
+    </div>
+  )
+}
+
+// ✅ FIX: bloco de diplomacia com chips (igual ao State)
+function DiplomacyBlock({
+  label, icon, items, empty, itemClass, textClass
+}: {
+  label: string
+  icon: React.ReactNode
+  items: CountryInfo[]
+  empty: string
+  itemClass: string
+  textClass: string
+}) {
+  return (
+    <div className="flex flex-col">
+      <p className="text-white/50 text-[10px] font-mono uppercase tracking-widest mb-1 flex items-center gap-1.5 border-b border-white/10 pb-1">
+        {icon} {label}
+      </p>
+      {items.length === 0 ? (
+        <p className="text-white/30 text-[10px] font-mono italic mt-0.5">{empty}</p>
+      ) : (
+        <div className="flex flex-wrap gap-1">
+          {items.map((c) => (
+            <Link key={c.id} href={`/game/pais/${c.slug || c.id}`}
+              className={`flex items-center gap-1 rounded-sm px-1.5 py-0.5 transition-colors group ${itemClass}`}>
+              <span className={`text-[10px] font-bold uppercase ${textClass}`}>{c.name}</span>
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

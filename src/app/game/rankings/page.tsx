@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase/client'
 import {
-  ArrowLeft, Activity, Building2, RefreshCw, Trophy, Flag, MapPin
+  ArrowLeft, Activity, Building2, RefreshCw, Trophy, Flag, MapPin,
+  Coins, Shield, TrendingUp
 } from 'lucide-react'
 
 type Scope = 'country' | 'region'
@@ -40,50 +41,21 @@ type DataState = {
   regions: Row[]
   buildings: Row[]
   catalog: Row[]
-  articles: Row[]
   taxes: Row[]
+  terrainRules: Row[]
+  terrains: Row[]
+  combatXp: Row[]
 }
 
 const GROUP_COLORS: Record<string, string> = {
   Economia: 'border-green-500/30 bg-green-500/10 text-green-400',
-  'Edifícios e Regiões': 'border-orange-500/30 bg-orange-500/10 text-orange-400',
+  Estoque: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-400',
+  Produção: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
+  Consumo: 'border-amber-500/30 bg-amber-500/10 text-amber-400',
   Taxas: 'border-purple-500/30 bg-purple-500/10 text-purple-400',
   Militar: 'border-red-500/30 bg-red-500/10 text-red-400',
-  Artigos: 'border-yellow-500/30 bg-yellow-500/10 text-yellow-400',
-  'Estoque de Recursos': 'border-cyan-500/30 bg-cyan-500/10 text-cyan-400',
-  'Produção de Recursos': 'border-green-500/30 bg-green-500/10 text-green-400',
-  'Consumo de Recursos': 'border-pink-500/30 bg-pink-500/10 text-pink-400',
+  'Edifícios e Regiões': 'border-orange-500/30 bg-orange-500/10 text-orange-400',
 }
-
-const metrics: Metric[] = [
-  { group: 'Economia', label: 'Inflação', value: 'inflation', scope: 'country', format: 'percent' },
-  { group: 'Economia', label: 'População', value: 'population', scope: 'country', format: 'number' },
-  { group: 'Economia', label: 'Dinheiro', value: 'money', scope: 'country', format: 'number' },
-  { group: 'Economia', label: 'Despesas', value: 'expenses', scope: 'country', format: 'number' },
-  { group: 'Economia', label: 'Exportações', value: 'exports', scope: 'country', format: 'number' },
-  { group: 'Economia', label: 'Importações', value: 'imports', scope: 'country', format: 'number' },
-  { group: 'Taxas', label: 'Imposto de renda', value: 'income_tax', scope: 'country', format: 'percent' },
-  { group: 'Taxas', label: 'Imposto de propriedade', value: 'property_tax', scope: 'country', format: 'percent' },
-  { group: 'Taxas', label: 'Imposto de manufatura', value: 'manufacturing_tax', scope: 'country', format: 'percent' },
-  { group: 'Militar', label: 'Soldados', value: 'soldiers', scope: 'country', format: 'number' },
-  { group: 'Militar', label: 'Tanques', value: 'tanks', scope: 'country', format: 'number' },
-  { group: 'Militar', label: 'Aeronaves', value: 'aircraft', scope: 'country', format: 'number' },
-  { group: 'Militar', label: 'Navios', value: 'ships', scope: 'country', format: 'number' },
-  { group: 'Militar', label: 'Submarinos', value: 'submarines', scope: 'country', format: 'number' },
-  { group: 'Militar', label: 'Drones', value: 'drones', scope: 'country', format: 'number' },
-  { group: 'Militar', label: 'Mísseis', value: 'missiles', scope: 'country', format: 'number' },
-  { group: 'Militar', label: 'Ogivas', value: 'warheads', scope: 'country', format: 'number' },
-  { group: 'Militar', label: 'Helicópteros', value: 'helicopters', scope: 'country', format: 'number' },
-  { group: 'Militar', label: 'Artilharia', value: 'artillery', scope: 'country', format: 'number' },
-  { group: 'Artigos', label: 'Total de artigos', value: 'total_articles', scope: 'country', format: 'number' },
-  { group: 'Artigos', label: 'Total de likes', value: 'total_likes', scope: 'country', format: 'number' },
-  { group: 'Edifícios e Regiões', label: 'IDH por região', value: 'region_idh', scope: 'region', format: 'decimal' },
-  { group: 'Edifícios e Regiões', label: 'Poluição por região', value: 'region_pollution', scope: 'region', format: 'percent' },
-  { group: 'Edifícios e Regiões', label: 'Doença por região', value: 'region_disease', scope: 'region', format: 'decimal' },
-  { group: 'Edifícios e Regiões', label: 'Edifícios por região', value: 'region_buildings', scope: 'region', format: 'number' },
-  { group: 'Edifícios e Regiões', label: 'Total de edifícios', value: 'total_buildings', scope: 'country', format: 'number' },
-  { group: 'Edifícios e Regiões', label: 'Total de regiões', value: 'total_regions', scope: 'country', format: 'number' },
-]
 
 const resources = [
   { key: 'food', label: 'Comida' }, { key: 'gold', label: 'Ouro' },
@@ -94,82 +66,126 @@ const resources = [
   { key: 'concrete', label: 'Concreto' },
 ]
 
+const metrics: Metric[] = [
+  // ─── Economia (país) ───
+  { group: 'Economia', label: 'Receitas',     value: 'revenue',     scope: 'country', format: 'number' },
+  { group: 'Economia', label: 'Despesas',     value: 'expenses',    scope: 'country', format: 'number' },
+  { group: 'Economia', label: 'Balanço',      value: 'balance',     scope: 'country', format: 'number' },
+  { group: 'Economia', label: 'Exportação',   value: 'exports',     scope: 'country', format: 'number' },
+  { group: 'Economia', label: 'Importação',   value: 'imports',     scope: 'country', format: 'number' },
+  { group: 'Economia', label: 'Dinheiro',     value: 'money',       scope: 'country', format: 'number' },
+  { group: 'Economia', label: 'Inflação',     value: 'inflation',   scope: 'country', format: 'percent' },
+  { group: 'Economia', label: 'População',    value: 'population',  scope: 'country', format: 'number' },
+
+  // ─── Taxas (país) ───
+  { group: 'Taxas', label: 'Imposto de renda',      value: 'income_tax',        scope: 'country', format: 'percent' },
+  { group: 'Taxas', label: 'Imposto de propriedade', value: 'property_tax',      scope: 'country', format: 'percent' },
+  { group: 'Taxas', label: 'Imposto de manufatura',  value: 'manufacturing_tax', scope: 'country', format: 'percent' },
+
+  // ─── Militar (país) ───
+  { group: 'Militar', label: 'Soldados',      value: 'soldiers',        scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'Tanques',       value: 'tanks',           scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'Aeronaves',     value: 'aircraft',        scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'Navios',        value: 'ships',           scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'Submarinos',    value: 'submarines',      scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'Drones',        value: 'drones',          scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'Mísseis',       value: 'missiles',        scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'Ogivas',        value: 'warheads',        scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'Helicópteros',  value: 'helicopters',     scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'Artilharia',    value: 'artillery',       scope: 'country', format: 'number' },
+  { group: 'Militar', label: 'XP Militar',    value: 'combat_xp',       scope: 'country', format: 'number' },
+
+  // ─── Edifícios e Regiões ───
+  { group: 'Edifícios e Regiões', label: 'Total de edifícios por país', value: 'total_buildings', scope: 'country', format: 'number' },
+  { group: 'Edifícios e Regiões', label: 'Total de regiões por país',   value: 'total_regions',   scope: 'country', format: 'number' },
+  { group: 'Edifícios e Regiões', label: 'Edifícios por região',        value: 'region_buildings', scope: 'region', format: 'number' },
+  { group: 'Edifícios e Regiões', label: 'Poluição por região',         value: 'region_pollution', scope: 'region', format: 'number' },
+  { group: 'Edifícios e Regiões', label: 'Doença por região',           value: 'region_disease',   scope: 'region', format: 'decimal' },
+  { group: 'Edifícios e Regiões', label: 'População por região',        value: 'region_population', scope: 'region', format: 'number' },
+  { group: 'Edifícios e Regiões', label: 'IDH por região',              value: 'region_idh',       scope: 'region', format: 'decimal' },
+]
+
 for (const resource of resources) {
-  metrics.push({ group: 'Estoque de Recursos', label: `Estoque de ${resource.label}`, value: `stock_${resource.key}`, scope: 'country', format: 'number' })
-  metrics.push({ group: 'Produção de Recursos', label: `Produção de ${resource.label}`, value: `prod_${resource.key}`, scope: 'country', format: 'number' })
-  metrics.push({ group: 'Consumo de Recursos', label: `Consumo de ${resource.label}`, value: `cons_${resource.key}`, scope: 'country', format: 'number' })
+  metrics.push({ group: 'Estoque',  label: resource.label, value: `stock_${resource.key}`, scope: 'country', format: 'number' })
+  metrics.push({ group: 'Produção', label: resource.label, value: `prod_${resource.key}`,  scope: 'country', format: 'number' })
+  metrics.push({ group: 'Consumo',  label: resource.label, value: `cons_${resource.key}`,  scope: 'country', format: 'number' })
 }
 
 function isRow(value: unknown): value is Row {
   return typeof value === 'object' && value !== null
 }
-
 function rows(value: unknown): Row[] {
   if (!Array.isArray(value)) return []
   return value.filter(isRow)
 }
-
 function numberValue(row: Row, key: string): number {
-  const value = Number(row[key] ?? 0)
-  return Number.isFinite(value) ? value : 0
+  const v = Number(row[key] ?? 0)
+  return Number.isFinite(v) ? v : 0
 }
-
-function numberFromKeys(row: Row, keys: string[]): number {
-  for (const key of keys) {
-    if (row[key] !== undefined && row[key] !== null) return numberValue(row, key)
-  }
-  return 0
-}
-
 function stringValue(row: Row, key: string): string | null {
-  return typeof row[key] === 'string' ? row[key] as string : null
+  return typeof row[key] === 'string' ? (row[key] as string) : null
 }
-
 function countryId(row: Row): number | null {
-  const value = Number(row.id ?? row.country_id)
-  return Number.isFinite(value) ? value : null
+  const v = Number(row.id ?? row.country_id)
+  return Number.isFinite(v) ? v : null
 }
-
 function formatValue(value: number, format: Metric['format']): string {
   if (format === 'percent') return `${value.toFixed(1)}%`
   if (format === 'decimal') return value.toFixed(3)
-  return value.toLocaleString('pt-BR')
+  return Math.round(value).toLocaleString('pt-BR')
 }
-
-function aggregateBuildings(buildings: Row[], regionId: string): number {
-  return buildings
-    .filter((building) => String(building.region_id ?? '') === regionId)
-    .reduce((total, building) => total + numberValue(building, 'quantity'), 0)
-}
-
 function isValidEmoji(value?: string | null): boolean {
   if (!value) return false
   return /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(value)
 }
 
+/** Soma quantity dos prédios PRONTOS (is_built = true) de uma região. */
+function regionBuildingsReady(buildings: Row[], regionId: string): number {
+  return buildings
+    .filter(b =>
+      String(b.region_id ?? '') === regionId &&
+      b.is_built === true
+    )
+    .reduce((total, b) => total + numberValue(b, 'quantity'), 0)
+}
+
 export default function RankingsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [data, setData] = useState<DataState>({ countries: [], economies: [], militaries: [], regions: [], buildings: [], catalog: [], articles: [], taxes: [] })
+  const [data, setData] = useState<DataState>({
+    countries: [], economies: [], militaries: [], regions: [], buildings: [],
+    catalog: [], taxes: [], terrainRules: [], terrains: [], combatXp: [],
+  })
   const [activeGroup, setActiveGroup] = useState('Economia')
-  const [selectedMetric, setSelectedMetric] = useState('inflation')
+  const [selectedMetric, setSelectedMetric] = useState('revenue')
 
   const fetchAllData = useCallback(async () => {
     setLoading(true)
     setError(null)
 
-    const [countriesResponse, economiesResponse, militaryResponse, regionsResponse, buildingsResponse, catalogResponse, articlesResponse, taxesResponse] = await Promise.all([
-      supabase.from('countries').select('id, name, flag_emoji, flag_url, slug, total_regions'),
-      supabase.from('economy').select('country_id, inflation, money, expenses, exports, imports'),
-      supabase.from('military').select('*'),
-      supabase.from('regions').select('id, country_id, name, image_url, coat_of_arms_source_url, population, idh, pollution, diseases'),
-      supabase.from('buildings').select('region_id, building_type, quantity'),
-      supabase.from('building_catalog').select('type, produces, produces_qty, maint_food, maint_gold, maint_iron, maint_oil, maint_wood, maint_uranium, maint_coal, maint_steel, maint_energy, maint_water, maint_concrete'),
-      supabase.from('articles').select('country_id, likes'),
-      supabase.from('taxes').select('country_id, income_tax, property_tax, manufacturing_tax'),
+    const [countriesRes, economiesRes, militaryRes, regionsRes, buildingsRes, catalogRes, taxesRes, terrainRulesRes, terrainsRes, combatXpRes] = await Promise.all([
+      supabase.from('countries').select('id, name, flag_emoji, flag_url, slug, total_regions').limit(50000),
+      supabase.from('economy').select(
+        'country_id, inflation, money, revenue, expenses, exports, imports, ' +
+        'food, gold, iron, oil, wood, uranium, coal, steel, energy, water, concrete'
+      ).limit(50000),
+      supabase.from('military').select('*').limit(50000),
+      supabase.from('regions').select('id, country_id, name, image_url, coat_of_arms_source_url, population, idh, pollution, diseases, terrain_id').limit(50000),
+      supabase.from('buildings').select('country_id, region_id, building_type, quantity, is_built, is_active, is_paralyzed').limit(50000),
+      supabase.from('building_catalog').select(
+        'id, type, produces, produces_qty, maint_food, maint_gold, maint_iron, maint_oil, maint_wood, maint_uranium, maint_coal, maint_steel, maint_energy, maint_water, maint_concrete'
+      ).limit(50000),
+      supabase.from('taxes').select('country_id, income_tax, property_tax, manufacturing_tax').limit(50000),
+      supabase.from('terrain_building_rules').select('terrain_id, building_id, multiplier, allowed').limit(50000),
+      supabase.from('terrain').select('id, biome, relief').limit(50000),
+      supabase.from('combat_xp').select('country_id, experience').limit(50000),
     ])
 
-    const responseError = countriesResponse.error ?? economiesResponse.error ?? militaryResponse.error ?? regionsResponse.error ?? buildingsResponse.error ?? catalogResponse.error ?? articlesResponse.error ?? taxesResponse.error
+    const responseError =
+      countriesRes.error ?? economiesRes.error ?? militaryRes.error ??
+      regionsRes.error ?? buildingsRes.error ?? catalogRes.error ??
+      taxesRes.error ?? terrainRulesRes.error ?? terrainsRes.error ?? combatXpRes.error
+
     if (responseError) {
       setError(responseError.message)
       setLoading(false)
@@ -177,64 +193,80 @@ export default function RankingsPage() {
     }
 
     setData({
-      countries: rows(countriesResponse.data),
-      economies: rows(economiesResponse.data),
-      militaries: rows(militaryResponse.data),
-      regions: rows(regionsResponse.data),
-      buildings: rows(buildingsResponse.data),
-      catalog: rows(catalogResponse.data),
-      articles: rows(articlesResponse.data),
-      taxes: rows(taxesResponse.data),
+      countries: rows(countriesRes.data),
+      economies: rows(economiesRes.data),
+      militaries: rows(militaryRes.data),
+      regions: rows(regionsRes.data),
+      buildings: rows(buildingsRes.data),
+      catalog: rows(catalogRes.data),
+      taxes: rows(taxesRes.data),
+      terrainRules: rows(terrainRulesRes.data),
+      terrains: rows(terrainsRes.data),
+      combatXp: rows(combatXpRes.data),
     })
     setLoading(false)
   }, [])
 
-  useEffect(() => {
-    void fetchAllData()
-  }, [fetchAllData])
+  useEffect(() => { void fetchAllData() }, [fetchAllData])
 
   const activeMetrics = useMemo(
-    () => metrics.filter((metric) => metric.group === activeGroup),
+    () => metrics.filter(m => m.group === activeGroup),
     [activeGroup],
   )
 
-  const selected = metrics.find((metric) => metric.value === selectedMetric) ?? metrics[0]
+  const selected = metrics.find(m => m.value === selectedMetric) ?? metrics[0]
 
   const rankings = useMemo<RankingRow[]>(() => {
     const economyByCountry = new Map<number, Row>()
-    data.economies.forEach((economy) => {
-      const id = numberValue(economy, 'country_id')
-      economyByCountry.set(id, economy)
-    })
+    data.economies.forEach(e => economyByCountry.set(numberValue(e, 'country_id'), e))
 
     const countryById = new Map<number, Row>()
-    data.countries.forEach((country) => {
-      const id = countryId(country)
-      if (id !== null) countryById.set(id, country)
-    })
+    data.countries.forEach(c => { const id = countryId(c); if (id !== null) countryById.set(id, c) })
 
     const militaryByCountry = new Map<number, Row>()
-    data.militaries.forEach((military) => {
-      militaryByCountry.set(numberValue(military, 'country_id'), military)
-    })
+    data.militaries.forEach(m => militaryByCountry.set(numberValue(m, 'country_id'), m))
 
     const taxesByCountry = new Map<number, Row>()
-    data.taxes.forEach((tax) => {
-      taxesByCountry.set(numberValue(tax, 'country_id'), tax)
+    data.taxes.forEach(t => taxesByCountry.set(numberValue(t, 'country_id'), t))
+
+    // Soma experience por país (combat_xp pode ter várias linhas por war_id)
+    const combatXpByCountry = new Map<number, number>()
+    data.combatXp.forEach(x => {
+      const cid = numberValue(x, 'country_id')
+      const exp = numberValue(x, 'experience')
+      combatXpByCountry.set(cid, (combatXpByCountry.get(cid) ?? 0) + exp)
+    })
+
+    const catalogByType = new Map<string, Row>()
+    data.catalog.forEach(c => {
+      const type = stringValue(c, 'type')
+      if (type) catalogByType.set(type, c)
+    })
+
+    const ruleKey = (buildingId: string, terrainId: string) => `${buildingId}::${terrainId}`
+    const rulesByKey = new Map<string, number>()
+    data.terrainRules.forEach(r => {
+      const buildingId = stringValue(r, 'building_id') ?? ''
+      const terrainId = stringValue(r, 'terrain_id') ?? ''
+      const allowed = r.allowed === true
+      const mult = Number(r.multiplier ?? 1)
+      if (buildingId && terrainId) {
+        rulesByKey.set(ruleKey(buildingId, terrainId), allowed ? (Number.isFinite(mult) ? mult : 1) : 0)
+      }
     })
 
     if (selected.scope === 'region') {
-      const regionRows = data.regions.map((region) => {
+      const regionRows = data.regions.map(region => {
         const regionId = String(region.id ?? '')
         const ownerId = numberValue(region, 'country_id')
         const owner = countryById.get(ownerId)
-        const value = selected.value === 'region_idh'
-          ? numberValue(region, 'idh')
-          : selected.value === 'region_pollution'
-            ? numberValue(region, 'pollution')
-            : selected.value === 'region_disease'
-              ? numberValue(region, 'diseases')
-              : aggregateBuildings(data.buildings, regionId)
+
+        let value = 0
+        if (selected.value === 'region_buildings') value = regionBuildingsReady(data.buildings, regionId)
+        else if (selected.value === 'region_pollution') value = numberValue(region, 'pollution')
+        else if (selected.value === 'region_disease') value = numberValue(region, 'diseases')
+        else if (selected.value === 'region_population') value = numberValue(region, 'population')
+        else if (selected.value === 'region_idh') value = numberValue(region, 'idh')
 
         return {
           id: regionId,
@@ -254,73 +286,129 @@ export default function RankingsPage() {
       return regionRows.sort((a, b) => b.value - a.value)
     }
 
-    const countryRows = data.countries.map((country) => {
+    // ─── Escopo país ───
+    const countryRows = data.countries.map(country => {
       const id = countryId(country) ?? 0
       const economy = economyByCountry.get(id)
       const military = militaryByCountry.get(id) ?? {}
       const taxes = taxesByCountry.get(id) ?? {}
-      const ownedRegions = data.regions.filter((region) => numberValue(region, 'country_id') === id)
-      const ownedBuildings = data.buildings.filter((building) => {
-        const regionId = String(building.region_id ?? '')
-        return ownedRegions.some((region) => String(region.id ?? '') === regionId)
+      const xpTotal = combatXpByCountry.get(id) ?? 0
+
+      const ownedRegions = data.regions.filter(r => numberValue(r, 'country_id') === id)
+      const ownedRegionIds = new Set(ownedRegions.map(r => String(r.id ?? '')))
+
+      const ownedBuildings = data.buildings.filter(b => {
+        if (b.is_built !== true) return false
+        const bCountry = numberValue(b, 'country_id')
+        if (bCountry && bCountry === id) return true
+        return ownedRegionIds.has(String(b.region_id ?? ''))
       })
-      const ownedArticles = data.articles.filter((article) => numberValue(article, 'country_id') === id)
-      const population = ownedRegions.reduce((total, region) => total + numberValue(region, 'population'), 0)
+
+      const population = ownedRegions.reduce((sum, r) => sum + numberValue(r, 'population'), 0)
+
       const production: Record<string, number> = {}
       const consumption: Record<string, number> = {}
-      const catalogByType = new Map<string, Row>()
-      data.catalog.forEach((item) => {
-        const type = stringValue(item, 'type')
-        if (type !== null) catalogByType.set(type, item)
+
+      const inflationPct = numberValue(economy ?? {}, 'inflation')
+      const inflationFactor = 1 + inflationPct / 100
+      const progressiveFactor = (qty: number) => 1 + (qty * 0.10)
+
+      const regionPollution = new Map<string, number>()
+      ownedRegions.forEach(r => {
+        regionPollution.set(String(r.id ?? ''), numberValue(r, 'pollution'))
       })
 
-      ownedBuildings.forEach((building) => {
-        const type = stringValue(building, 'building_type')
-        const catalogItem = type === null ? null : catalogByType.get(type)
-        if (!catalogItem) return
+      const multByRegionAndType = new Map<string, number>()
+      ownedRegions.forEach(r => {
+        const rid = String(r.id ?? '')
+        const terrainId = stringValue(r, 'terrain_id')
+        if (!terrainId) return
+        data.catalog.forEach(c => {
+          const catId = stringValue(c, 'id') ?? ''
+          const catType = stringValue(c, 'type') ?? ''
+          if (!catId || !catType) return
+          const key = ruleKey(catId, terrainId)
+          const mult = rulesByKey.has(key) ? (rulesByKey.get(key) ?? 1) : 1
+          multByRegionAndType.set(`${rid}::${catType}`, mult)
+        })
+      })
 
-        const quantity = numberValue(building, 'quantity')
-        const producedResource = stringValue(catalogItem, 'produces')?.toLowerCase()
-        if (producedResource) {
-          production[producedResource] = (production[producedResource] ?? 0) + numberValue(catalogItem, 'produces_qty') * quantity
+      const prodRawByRegion: Record<string, Record<string, number>> = {}
+      ownedBuildings.forEach(b => {
+        const regionId = String(b.region_id ?? '')
+        const type = stringValue(b, 'building_type')
+        if (!type) return
+        const cat = catalogByType.get(type)
+        if (!cat) return
+
+        const qty = numberValue(b, 'quantity')
+        const terrainMult = multByRegionAndType.get(`${regionId}::${type}`) ?? 1
+        if (terrainMult <= 0) return
+
+        const produced = stringValue(cat, 'produces')?.trim().toLowerCase()
+        const producesQty = numberValue(cat, 'produces_qty')
+
+        if (produced && producesQty > 0) {
+          if (!prodRawByRegion[regionId]) prodRawByRegion[regionId] = {}
+          prodRawByRegion[regionId][produced] =
+            (prodRawByRegion[regionId][produced] ?? 0) + (producesQty * qty * terrainMult)
         }
 
-        for (const resource of resources) {
-          const maintenance = numberValue(catalogItem, `maint_${resource.key}`)
-          consumption[resource.key] = (consumption[resource.key] ?? 0) + maintenance * quantity
+        for (const res of resources) {
+          const maint = numberValue(cat, `maint_${res.key}`)
+          if (maint > 0) {
+            const unit = Math.round(maint * qty * inflationFactor * progressiveFactor(qty))
+            consumption[res.key] = (consumption[res.key] ?? 0) + unit
+          }
         }
       })
+
+      Object.entries(prodRawByRegion).forEach(([regionId, resourcesMap]) => {
+        const poll = regionPollution.get(regionId) ?? 0
+        const cut = Math.min(0.90, Math.max(0, poll) / 10000)
+        Object.entries(resourcesMap).forEach(([res, value]) => {
+          production[res] = (production[res] ?? 0) + Math.round(value * (1 - cut))
+        })
+      })
+
+      const revenue = numberValue(economy ?? {}, 'revenue')
+      const expenses = numberValue(economy ?? {}, 'expenses')
+      const balance = revenue - expenses
 
       const values: Record<string, number> = {
-        inflation: numberValue(economy ?? {}, 'inflation'),
-        population,
-        money: numberValue(economy ?? {}, 'money'),
-        expenses: numberValue(economy ?? {}, 'expenses'),
+        revenue,
+        expenses,
+        balance,
         exports: numberValue(economy ?? {}, 'exports'),
         imports: numberValue(economy ?? {}, 'imports'),
+        money: numberValue(economy ?? {}, 'money'),
+        inflation: numberValue(economy ?? {}, 'inflation'),
+        population,
+
         income_tax: numberValue(taxes, 'income_tax'),
         property_tax: numberValue(taxes, 'property_tax'),
         manufacturing_tax: numberValue(taxes, 'manufacturing_tax'),
-        soldiers: numberFromKeys(military, ['soldiers', 'infantry']),
-        tanks: numberFromKeys(military, ['tanks', 'tank']),
-        aircraft: numberFromKeys(military, ['aircraft', 'airplanes']),
-        ships: numberFromKeys(military, ['ships', 'destroyer']),
-        submarines: numberFromKeys(military, ['submarines', 'submarine']),
-        drones: numberFromKeys(military, ['drones', 'drone']),
-        missiles: numberFromKeys(military, ['missiles', 'missile']),
-        warheads: numberFromKeys(military, ['warheads', 'nuclear_warhead']),
-        helicopters: numberFromKeys(military, ['helicopters', 'helicopter']),
+
+        soldiers: numberValue(military, 'infantry'),
+        tanks: numberValue(military, 'tank'),
+        aircraft: numberValue(military, 'aircraft'),
+        ships: numberValue(military, 'destroyer'),
+        submarines: numberValue(military, 'submarine'),
+        drones: numberValue(military, 'drone'),
+        missiles: numberValue(military, 'missile'),
+        warheads: numberValue(military, 'nuclear_warhead'),
+        helicopters: numberValue(military, 'helicopter'),
         artillery: numberValue(military, 'artillery'),
-        total_articles: ownedArticles.length,
-        total_likes: ownedArticles.reduce((total, article) => total + numberValue(article, 'likes'), 0),
-        total_buildings: ownedBuildings.reduce((total, building) => total + numberValue(building, 'quantity'), 0),
+        combat_xp: xpTotal,
+
+        total_buildings: ownedBuildings.reduce((sum, b) => sum + numberValue(b, 'quantity'), 0),
         total_regions: ownedRegions.length,
       }
 
-      for (const resource of resources) {
-        values[`stock_${resource.key}`] = numberValue(economy ?? {}, resource.key)
-        values[`prod_${resource.key}`] = production[resource.key] ?? 0
-        values[`cons_${resource.key}`] = consumption[resource.key] ?? 0
+      for (const res of resources) {
+        values[`stock_${res.key}`] = numberValue(economy ?? {}, res.key)
+        values[`prod_${res.key}`] = production[res.key] ?? 0
+        values[`cons_${res.key}`] = consumption[res.key] ?? 0
       }
 
       const value = values[selected.value] ?? 0
@@ -387,7 +475,7 @@ export default function RankingsPage() {
 
         {/* GRUPOS */}
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-          {Array.from(new Set(metrics.map((metric) => metric.group))).map((group) => {
+          {Array.from(new Set(metrics.map(m => m.group))).map(group => {
             const isActive = activeGroup === group
             const colorClass = GROUP_COLORS[group] ?? 'border-[#1B2A44] bg-[#0B1220] text-white'
             return (
@@ -396,11 +484,18 @@ export default function RankingsPage() {
                 type="button"
                 onClick={() => {
                   setActiveGroup(group)
-                  setSelectedMetric(metrics.find((metric) => metric.group === group)?.value ?? selectedMetric)
+                  const first = metrics.find(m => m.group === group)
+                  if (first) setSelectedMetric(first.value)
                 }}
                 className={`rounded-sm border px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 ${colorClass} ${isActive ? 'ring-1 ring-primary' : 'opacity-70 hover:opacity-100'}`}
               >
-                {group === 'Economia' ? <Activity size={12} /> : <Building2 size={12} />}
+                {group === 'Economia' ? <Activity size={12} />
+                  : group === 'Estoque' ? <Coins size={12} />
+                  : group === 'Produção' ? <TrendingUp size={12} />
+                  : group === 'Consumo' ? <TrendingUp size={12} />
+                  : group === 'Militar' ? <Shield size={12} />
+                  : group === 'Taxas' ? <TrendingUp size={12} />
+                  : <Building2 size={12} />}
                 <span className="truncate">{group}</span>
               </button>
             )
@@ -413,7 +508,7 @@ export default function RankingsPage() {
             Selecione a métrica
           </p>
           <div className="flex flex-wrap gap-1.5">
-            {activeMetrics.map((metric) => (
+            {activeMetrics.map(metric => (
               <button
                 key={metric.value}
                 type="button"
@@ -512,15 +607,16 @@ export default function RankingsPage() {
                     </div>
                   </div>
 
-                  <div className="text-right font-mono text-[11px] font-bold text-primary">
-                    {ranking.formattedValue}
+                  <div className="text-right">
+                    <span className="text-[11px] font-mono font-bold text-white">
+                      {ranking.formattedValue}
+                    </span>
                   </div>
                 </div>
               )
             })}
           </div>
         </div>
-
       </div>
     </div>
   )

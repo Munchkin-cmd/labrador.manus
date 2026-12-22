@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useEco } from '@/hooks/useEco'
 import { supabase } from '@/lib/supabase/client'
 import { formatNumber, formatMoney } from '@/utils/format'
+import NpcAdminPanel from '@/components/NpcAdminPanel'
 import {
   Banknote, Coins, Pickaxe, Factory, Droplet, Flame, Trees, Atom,
   Wheat, Zap, Droplets, Box, Shield, Plane, Bot, Rocket, Radiation,
@@ -242,6 +243,9 @@ export default function ControlePage() {
             <Trash2 size={14} /> DEMOLIR EDIFÍCIOS
           </button>
         </div>
+
+        {/* PAINEL NPC (só admin) */}
+        <NpcAdminPanel />
 
         {/* TERRENO (esquerda) + ANFÍBIO/TIMER (direita) */}
         <div className="flex justify-between items-start gap-2">

@@ -32,6 +32,23 @@ function truncateWords(text: string, limit: number): string {
   return words.slice(0, limit).join(' ') + '…'
 }
 
+// ✅ FIX: normalização de relação — status é fonte de verdade,
+// score só como fallback (thresholds corrigidos: 80+ = ally).
+// Mesma lógica usada no filtro do mapa e no ranking.
+type RelationStatus = 'ally' | 'friend' | 'neutral' | 'enemy'
+
+function normalizeRelation(status: string | null, score: number): RelationStatus {
+  const s = (status ?? '').toLowerCase().trim()
+  if (s === 'ally' || s === 'alliance' || s === 'aliado' || s === 'alianca' || s === 'aliança') return 'ally'
+  if (s === 'friend' || s === 'amigo') return 'friend'
+  if (s === 'enemy' || s === 'hostile' || s === 'war' || s === 'inimigo' || s === 'guerra') return 'enemy'
+  if (s === 'neutral' || s === 'neutro') return 'neutral'
+  if (score >= 80) return 'ally'
+  if (score >= 50) return 'friend'
+  if (score <= -50) return 'enemy'
+  return 'neutral'
+}
+
 export default function StatePage() {
   const { data, economy, profile, loading: loadingC, refetch: refetchCountry } = useCountry()
 
@@ -95,8 +112,8 @@ export default function StatePage() {
   // ─── DIPLOMACIA ─────────────────────────────────────────
   const [allies, setAllies] = useState<any[]>([])
   const [enemies, setEnemies] = useState<any[]>([])
-  const [sanctionsApplied, setSanctionsApplied] = useState<any[]>([])
-  const [sanctionsReceived, setSanctionsReceived] = useState<any[]>([])
+  // ✅ FIX: bloco único de sanções (schema é mútuo — sanctions_active é 1 bool por par)
+  const [sanctioned, setSanctioned] = useState<any[]>([])
   const [warStats, setWarStats] = useState({ wins: 0, losses: 0 })
   const [loadingDiplomacy, setLoadingDiplomacy] = useState(true)
 
@@ -117,27 +134,24 @@ export default function StatePage() {
 
         if (diploData && diploData.length > 0) {
           const alliedList: any[] = []
-          const appliedSanctions: any[] = []
-          const receivedSanctions: any[] = []
+          const sanctionedList: any[] = []
 
           diploData.forEach((rel: any) => {
             const isCountryA = Number(rel.country_a_id) === Number(currentId)
             const otherCountry = isCountryA ? rel.country_b : rel.country_a
             if (!otherCountry) return
 
-            const status = (rel.status || '').toLowerCase()
-            const isAlly = status === 'ally' || status === 'aliado' || status === 'alliance' || rel.relation_score >= 80
-            if (isAlly) alliedList.push(otherCountry)
+            // ✅ FIX: normalizeRelation (status-first, thresholds corretos)
+            const relStatus = normalizeRelation(rel.status, Number(rel.relation_score ?? 0))
+            if (relStatus === 'ally') alliedList.push(otherCountry)
 
-            if (rel.sanctions_active) {
-              if (isCountryA) appliedSanctions.push(otherCountry)
-              else receivedSanctions.push(otherCountry)
-            }
+            // ✅ FIX: sanção é mútua por design (um booleano por par).
+            // Não separa "apliquei" vs "recebi" — mostra num bloco só.
+            if (rel.sanctions_active) sanctionedList.push(otherCountry)
           })
 
           setAllies(alliedList)
-          setSanctionsApplied(appliedSanctions)
-          setSanctionsReceived(receivedSanctions)
+          setSanctioned(sanctionedList)
         }
 
         const { data: activeWars } = await supabase
@@ -197,11 +211,16 @@ export default function StatePage() {
         setRegions(regionsData as RegionRow[])
         const regionIds = regionsData.map((r: any) => r.id)
         if (regionIds.length > 0) {
+          // ✅ FIX: seleciona is_built e filtra prédios prontos
+          // (antes contava em obra também e inflava o total)
           const { data: buildingsData } = await supabase
-            .from('buildings').select('*').in('region_id', regionIds)
+            .from('buildings')
+            .select('region_id, quantity, is_built')
+            .in('region_id', regionIds)
           if (buildingsData) {
             const count: Record<string, number> = {}
             buildingsData.forEach((b: any) => {
+              if (b.is_built !== true) return
               count[b.region_id] = (count[b.region_id] || 0) + (b.quantity || 1)
             })
             setBuildingsCount(count)
@@ -274,7 +293,9 @@ export default function StatePage() {
 
   const totalPop = regions.reduce((acc, r) => acc + (Number(r.population) || 0), 0)
   const totalBuildings = Object.values(buildingsCount).reduce((a, b) => a + b, 0)
-  const totalHabitantes = totalPop + totalBuildings
+  // ✅ FIX: habitantes = só população das regiões (não soma prédios).
+  // Antes: totalHabitantes = totalPop + totalBuildings → 3.000 + 37 = 3.037.
+  const totalHabitantes = totalPop
   const avgInfra = regions.length > 0 ? ((totalBuildings * 10) / regions.length).toFixed(2) : '0.00'
   const isPowered = Number(econ.energy || 0) > 0
 
@@ -371,7 +392,7 @@ export default function StatePage() {
           <ChevronDown size={15} className="text-white/30 -rotate-90 group-hover:text-primary transition-colors group-hover:translate-x-1 shrink-0" />
         </Link>
 
-        {/* GRID 2 COLUNAS (7 / 5) IGUAL AO SLUG */}
+        {/* GRID 2 COLUNAS (7 / 5) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 md:gap-3 items-start">
 
           {/* COLUNA ESQUERDA (7) */}
@@ -431,15 +452,10 @@ export default function StatePage() {
                   itemClass="bg-red-500/10 border border-red-500/20 hover:border-red-500/50 hover:bg-red-500/20"
                   textClass="text-red-400"
                 />
+                {/* ✅ FIX: bloco único "Sancionado" (sanção é mútua por design) */}
                 <DiplomacyBlock
-                  label="Sancionado por" icon={<ShieldAlert size={12} className="text-red-400" />}
-                  loading={loadingDiplomacy} items={sanctionsReceived} empty="Nenhuma sanção recebida."
-                  itemClass="bg-red-500/10 border border-red-500/20 hover:border-red-500/50 hover:bg-red-500/20"
-                  textClass="text-red-400"
-                />
-                <DiplomacyBlock
-                  label="Você sancionou" icon={<Ban size={12} className="text-yellow-400" />}
-                  loading={loadingDiplomacy} items={sanctionsApplied} empty="Nenhuma sanção aplicada."
+                  label="Sancionado" icon={<Ban size={12} className="text-yellow-400" />}
+                  loading={loadingDiplomacy} items={sanctioned} empty="Nenhuma sanção."
                   itemClass="bg-yellow-500/10 border border-yellow-500/20 hover:border-yellow-500/50 hover:bg-yellow-500/20"
                   textClass="text-yellow-400"
                 />
@@ -468,7 +484,7 @@ export default function StatePage() {
             </Section>
           </div>
 
-          {/* COLUNA DIREITA (5) — CHEFE DE ESTADO + REGIÕES (IGUAL AO SLUG) */}
+          {/* COLUNA DIREITA (5) — CHEFE DE ESTADO + REGIÕES */}
           <div className="lg:col-span-5 flex flex-col gap-2">
 
             {/* CHEFE DE ESTADO + HINO */}
